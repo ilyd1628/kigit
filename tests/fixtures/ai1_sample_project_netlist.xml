@@ -1,0 +1,115 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<export version="E">
+  <design>
+    <source>/home/idk/Downloads/kigit/my_project.kicad_sch</source>
+    <date>2026-05-07T00:19:38</date>
+    <tool>Eeschema 10.0.1-10.0.1~ubuntu24.04.1</tool>
+    <sheet number="1" name="/" tstamps="/">
+      <title_block>
+        <title/>
+        <company/>
+        <rev/>
+        <date/>
+        <source>my_project.kicad_sch</source>
+        <comment number="1" value=""/>
+        <comment number="2" value=""/>
+        <comment number="3" value=""/>
+        <comment number="4" value=""/>
+        <comment number="5" value=""/>
+        <comment number="6" value=""/>
+        <comment number="7" value=""/>
+        <comment number="8" value=""/>
+        <comment number="9" value=""/>
+      </title_block>
+    </sheet>
+  </design>
+  <components>
+    <comp ref="U1">
+      <value>LT1762</value>
+      <footprint>Package_SO:MSOP-8_3x3mm_P0.65mm</footprint>
+      <datasheet>https://www.analog.com/media/en/technical-documentation/data-sheets/LT1762.pdf</datasheet>
+      <description>150mA, Adjustable, Low Noise, Micropower LDO Regulator, MSOP-8</description>
+      <fields>
+        <field name="Footprint">Package_SO:MSOP-8_3x3mm_P0.65mm</field>
+        <field name="Datasheet">https://www.analog.com/media/en/technical-documentation/data-sheets/LT1762.pdf</field>
+        <field name="Description">150mA, Adjustable, Low Noise, Micropower LDO Regulator, MSOP-8</field>
+      </fields>
+      <libsource lib="Regulator_Linear" part="LT1762" description="150mA, Adjustable, Low Noise, Micropower LDO Regulator, MSOP-8"/>
+      <property name="Sheetname" value=""/>
+      <property name="Sheetfile" value="my_project.kicad_sch"/>
+      <property name="ki_keywords" value="LDO ADJ"/>
+      <property name="ki_fp_filters" value="MSOP*3x3mm*P0.65mm*"/>
+      <sheetpath names="/" tstamps="/"/>
+      <tstamps>9471a8a7-4715-49d1-86c6-15792a0d8eba</tstamps>
+      <units>
+        <unit name="A">
+          <pins>
+            <pin num="8"/>
+            <pin num="5"/>
+            <pin num="4"/>
+            <pin num="6"/>
+            <pin num="7"/>
+            <pin num="1"/>
+            <pin num="2"/>
+            <pin num="3"/>
+          </pins>
+        </unit>
+      </units>
+    </comp>
+  </components>
+  <libparts>
+    <libpart lib="Regulator_Linear" part="LT1762">
+      <description>150mA, Adjustable, Low Noise, Micropower LDO Regulator, MSOP-8</description>
+      <docs>https://www.analog.com/media/en/technical-documentation/data-sheets/LT1762.pdf</docs>
+      <footprints>
+        <fp>MSOP*3x3mm*P0.65mm*</fp>
+      </footprints>
+      <fields>
+        <field name="Reference">U</field>
+        <field name="Value">LT1762</field>
+        <field name="Footprint">Package_SO:MSOP-8_3x3mm_P0.65mm</field>
+        <field name="Datasheet">https://www.analog.com/media/en/technical-documentation/data-sheets/LT1762.pdf</field>
+        <field name="Description">150mA, Adjustable, Low Noise, Micropower LDO Regulator, MSOP-8</field>
+      </fields>
+      <pins>
+        <pin num="1" name="OUT" type="power_out"/>
+        <pin num="2" name="ADJ" type="input"/>
+        <pin num="3" name="BYP" type="passive"/>
+        <pin num="4" name="GND" type="power_in"/>
+        <pin num="5" name="~{SHDN}" type="input"/>
+        <pin num="6" name="NC" type="no_connect"/>
+        <pin num="7" name="NC" type="no_connect"/>
+        <pin num="8" name="IN" type="power_in"/>
+      </pins>
+    </libpart>
+  </libparts>
+  <libraries>
+    <library logical="Regulator_Linear">
+      <uri>${KICAD10_SYMBOL_DIR}/Regulator_Linear.kicad_sym</uri>
+    </library>
+  </libraries>
+  <nets>
+    <net code="1" name="+3.3V" class="Default">
+      <node ref="U1" pin="1" pinfunction="OUT_1" pintype="power_out"/>
+    </net>
+    <net code="2" name="+5V" class="Default">
+      <node ref="U1" pin="8" pinfunction="IN_8" pintype="power_in"/>
+    </net>
+    <net code="3" name="GND" class="Default">
+      <node ref="U1" pin="4" pinfunction="GND_4" pintype="power_in"/>
+      <node ref="U1" pin="5" pinfunction="~{SHDN}_5" pintype="input"/>
+    </net>
+    <net code="4" name="unconnected-(U1-ADJ-Pad2)" class="Default">
+      <node ref="U1" pin="2" pinfunction="ADJ_2" pintype="input"/>
+    </net>
+    <net code="5" name="unconnected-(U1-BYP-Pad3)" class="Default">
+      <node ref="U1" pin="3" pinfunction="BYP_3" pintype="passive+no_connect"/>
+    </net>
+    <net code="6" name="unconnected-(U1-NC-Pad6)" class="Default">
+      <node ref="U1" pin="6" pinfunction="NC_6" pintype="no_connect"/>
+    </net>
+    <net code="7" name="unconnected-(U1-NC-Pad7)" class="Default">
+      <node ref="U1" pin="7" pinfunction="NC_7" pintype="no_connect"/>
+    </net>
+  </nets>
+</export>

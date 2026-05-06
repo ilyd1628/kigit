@@ -1,0 +1,9 @@
+[project]
+name = "kigit"
+version = "0.1.0"
+description = "KiCad-semantics aware git diff and git status CLI tool"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "typer>=0.25.1",
+]
