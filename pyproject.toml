@@ -1,9 +1,17 @@
 [project]
 name = "kigit"
-version = "0.1.0"
+version = "0.0.1"
 description = "KiCad-semantics aware git diff and git status CLI tool"
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [
     "typer>=0.25.1",
 ]
+authors = []
+
+[project.scripts]
+kigit = "kigit.cli:app"
+
+[build-system]
+requires = ["uv_build>=0.11.9,<0.12.0"]
+build-backend = "uv_build"
