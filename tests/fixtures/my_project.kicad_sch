@@ -392,6 +392,275 @@
 			)
 			(embedded_fonts no)
 		)
+		(symbol "Sensor_Pressure:ABPxxxxxxxxx0"
+			(exclude_from_sim no)
+			(in_bom yes)
+			(on_board yes)
+			(in_pos_files yes)
+			(duplicate_pin_numbers_are_jumpers no)
+			(property "Reference" "U"
+				(at -10.16 6.35 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(justify left)
+				)
+			)
+			(property "Value" "ABPxxxxxxxxx0"
+				(at 1.27 6.35 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(justify left)
+				)
+			)
+			(property "Footprint" ""
+				(at -12.7 -8.89 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Datasheet" "https://prod-edam.honeywell.com/content/dam/honeywell-edam/sps/siot/en-us/products/sensors/pressure-sensors/board-mount-pressure-sensors/basic-abp-series/documents/sps-siot-basic-board-mount-pressure-abp-series-datasheet-32305128-ciid-155789.pdf?download=false"
+				(at 0 15.24 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Description" "Basic Board Mount Absolute Pressure Sensor, 60 mbar to 10 bar, 6 kPa to 1 MPa, 1 psi to 150 psi, I2C digital output, DIP-6 package"
+				(at 0 12.954 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property private "KLC_S5.1" "There are multiple matching footprints"
+				(at 0 -19.05 0)
+				(show_name yes)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "ki_keywords" "Honeywell"
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "ki_fp_filters" "Honeywell?ABP*"
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(symbol "ABPxxxxxxxxx0_0_1"
+				(rectangle
+					(start -10.16 5.08)
+					(end 7.62 -5.08)
+					(stroke
+						(width 0.254)
+						(type default)
+					)
+					(fill
+						(type background)
+					)
+				)
+				(polyline
+					(pts
+						(xy -7.112 0.254) (xy -4.572 2.794)
+					)
+					(stroke
+						(width 0.254)
+						(type default)
+					)
+					(fill
+						(type none)
+					)
+				)
+				(circle
+					(center -5.842 1.524)
+					(radius 2.6162)
+					(stroke
+						(width 0.508)
+						(type default)
+					)
+					(fill
+						(type none)
+					)
+				)
+				(polyline
+					(pts
+						(xy -5.842 -1.27) (xy -5.842 -3.81)
+					)
+					(stroke
+						(width 0.508)
+						(type default)
+					)
+					(fill
+						(type none)
+					)
+				)
+				(polyline
+					(pts
+						(xy -4.572 2.794) (xy -4.826 1.778) (xy -5.588 2.54) (xy -4.572 2.794)
+					)
+					(stroke
+						(width 0.254)
+						(type default)
+					)
+					(fill
+						(type outline)
+					)
+				)
+			)
+			(symbol "ABPxxxxxxxxx0_1_0"
+				(pin power_in line
+					(at 0 -7.62 90)
+					(length 2.54)
+					(name "GND"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "1"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin bidirectional line
+					(at 10.16 0 180)
+					(length 2.54)
+					(name "SDA"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "5"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin bidirectional line
+					(at 10.16 -2.54 180)
+					(length 2.54)
+					(name "SCL"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "6"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+			)
+			(symbol "ABPxxxxxxxxx0_1_1"
+				(pin power_in line
+					(at 0 7.62 270)
+					(length 2.54)
+					(name "VCC"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "2"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin output line
+					(at 10.16 2.54 180)
+					(length 2.54)
+					(name "INT"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "3"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin no_connect line
+					(at -12.7 -2.54 0)
+					(length 2.54)
+					(hide yes)
+					(name "NC"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "4"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+			)
+			(embedded_fonts no)
+		)
 		(symbol "power:+3.3V"
 			(power global)
 			(pin_numbers
@@ -799,14 +1068,60 @@
 		(uuid "2125a9ff-a0b2-4d61-a683-02e7b29179a2")
 	)
 	(junction
+		(at 179.07 87.63)
+		(diameter 0)
+		(color 0 0 0 0)
+		(uuid "4ad4a48c-8ed9-454b-882a-eaa79b4d3f8e")
+	)
+	(junction
+		(at 168.91 87.63)
+		(diameter 0)
+		(color 0 0 0 0)
+		(uuid "59083ceb-c7be-44a1-84cf-aea06070d42c")
+	)
+	(junction
 		(at 160.02 95.25)
 		(diameter 0)
 		(color 0 0 0 0)
 		(uuid "5b07a579-dddd-4ab1-8bee-3038751df10b")
 	)
+	(junction
+		(at 120.65 88.9)
+		(diameter 0)
+		(color 0 0 0 0)
+		(uuid "780095db-3776-4527-9f2c-87797e191b92")
+	)
+	(junction
+		(at 179.07 95.25)
+		(diameter 0)
+		(color 0 0 0 0)
+		(uuid "7e905465-ecd5-4ad9-aeff-1b17bd7c1bf1")
+	)
+	(junction
+		(at 124.46 111.76)
+		(diameter 0)
+		(color 0 0 0 0)
+		(uuid "7f741faa-1fea-446a-b0e1-4a854ed39f08")
+	)
+	(junction
+		(at 168.91 95.25)
+		(diameter 0)
+		(color 0 0 0 0)
+		(uuid "f9897029-ddbe-4ddd-afde-464f3cab7872")
+	)
 	(no_connect
 		(at 146.05 97.79)
 		(uuid "ec50b1c1-3863-472b-b069-661f364d70f8")
+	)
+	(wire
+		(pts
+			(xy 179.07 87.63) (xy 168.91 87.63)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "0362d847-fb00-4e9d-af59-c72769616b77")
 	)
 	(wire
 		(pts
@@ -830,6 +1145,16 @@
 	)
 	(wire
 		(pts
+			(xy 179.07 95.25) (xy 168.91 95.25)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "16038a0d-6d02-4dae-8ad5-aef43b114ca8")
+	)
+	(wire
+		(pts
 			(xy 146.05 90.17) (xy 151.13 90.17)
 		)
 		(stroke
@@ -840,7 +1165,27 @@
 	)
 	(wire
 		(pts
-			(xy 162.56 87.63) (xy 160.02 87.63)
+			(xy 179.07 93.98) (xy 179.07 95.25)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "4a9e7f45-5fa3-4c1d-8d56-8679095444a3")
+	)
+	(wire
+		(pts
+			(xy 191.77 87.63) (xy 179.07 87.63)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "4f7b86d7-6743-4444-99c0-0acd4faff371")
+	)
+	(wire
+		(pts
+			(xy 168.91 87.63) (xy 160.02 87.63)
 		)
 		(stroke
 			(width 0)
@@ -860,7 +1205,17 @@
 	)
 	(wire
 		(pts
-			(xy 162.56 95.25) (xy 160.02 95.25)
+			(xy 120.65 88.9) (xy 120.65 90.17)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "60170232-6474-46f8-82e5-e72d1907dac2")
+	)
+	(wire
+		(pts
+			(xy 168.91 95.25) (xy 160.02 95.25)
 		)
 		(stroke
 			(width 0)
@@ -880,7 +1235,7 @@
 	)
 	(wire
 		(pts
-			(xy 120.65 83.82) (xy 120.65 90.17)
+			(xy 120.65 83.82) (xy 120.65 88.9)
 		)
 		(stroke
 			(width 0)
@@ -900,13 +1255,43 @@
 	)
 	(wire
 		(pts
-			(xy 162.56 93.98) (xy 162.56 95.25)
+			(xy 104.14 88.9) (xy 120.65 88.9)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "8555a600-58ca-4b27-95b0-08acac1aad79")
+	)
+	(wire
+		(pts
+			(xy 168.91 93.98) (xy 168.91 95.25)
 		)
 		(stroke
 			(width 0)
 			(type default)
 		)
 		(uuid "86e68c6b-9c43-46ca-963f-86202b84db22")
+	)
+	(wire
+		(pts
+			(xy 104.14 111.76) (xy 124.46 111.76)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "9053a675-7caa-4f90-a31a-84d06d75363c")
+	)
+	(wire
+		(pts
+			(xy 191.77 95.25) (xy 179.07 95.25)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "9f81c884-c964-40ae-b284-ec7cba3c88cc")
 	)
 	(wire
 		(pts
@@ -917,6 +1302,16 @@
 			(type default)
 		)
 		(uuid "a030e9ab-2846-4ce0-936d-248e112a1a2f")
+	)
+	(wire
+		(pts
+			(xy 191.77 93.98) (xy 191.77 95.25)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "a732abde-f74c-4275-96ed-29928d2d2c15")
 	)
 	(wire
 		(pts
@@ -950,7 +1345,7 @@
 	)
 	(wire
 		(pts
-			(xy 162.56 87.63) (xy 162.56 88.9)
+			(xy 168.91 87.63) (xy 168.91 88.9)
 		)
 		(stroke
 			(width 0)
@@ -1017,6 +1412,118 @@
 			(type default)
 		)
 		(uuid "dafd366f-d8c5-4f72-88a5-2f3be2c3192a")
+	)
+	(wire
+		(pts
+			(xy 179.07 88.9) (xy 179.07 87.63)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "e7cbe28a-3271-45fa-9342-49eb9021acd7")
+	)
+	(wire
+		(pts
+			(xy 104.14 104.14) (xy 104.14 111.76)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "f08b2b65-b079-4d88-bf35-2606e75bdffb")
+	)
+	(wire
+		(pts
+			(xy 191.77 88.9) (xy 191.77 87.63)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "f63fb434-4f41-42bf-8b8b-3f7c21aaaee5")
+	)
+	(symbol
+		(lib_id "Device:R_Small")
+		(at 179.07 91.44 0)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(fields_autoplaced yes)
+		(uuid "3212dd4d-2a59-4399-8308-80632717a366")
+		(property "Reference" "R3"
+			(at 181.61 90.1699 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.016 1.016)
+				)
+				(justify left)
+			)
+		)
+		(property "Value" "R_Small"
+			(at 181.61 92.7099 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Footprint" ""
+			(at 179.07 91.44 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 179.07 91.44 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Resistor, small symbol"
+			(at 179.07 91.44 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(pin "1"
+			(uuid "51d5ca9e-9d37-4b1c-882f-3e314248b1f1")
+		)
+		(pin "2"
+			(uuid "f139426f-788f-4959-99ad-31309761e83b")
+		)
+		(instances
+			(project "my_project"
+				(path "/f035c44c-d15b-493a-bad8-a99c418b3e14"
+					(reference "R3")
+					(unit 1)
+				)
+			)
+		)
 	)
 	(symbol
 		(lib_id "power:+3.3V")
@@ -1356,7 +1863,7 @@
 	)
 	(symbol
 		(lib_id "Device:R_Small")
-		(at 162.56 91.44 0)
+		(at 168.91 91.44 0)
 		(unit 1)
 		(body_style 1)
 		(exclude_from_sim no)
@@ -1367,7 +1874,7 @@
 		(fields_autoplaced yes)
 		(uuid "96e5de15-63ac-4bba-8a92-edc2a95a6590")
 		(property "Reference" "R1"
-			(at 165.1 90.1699 0)
+			(at 171.45 90.1699 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -1378,7 +1885,7 @@
 			)
 		)
 		(property "Value" "33k"
-			(at 165.1 92.7099 0)
+			(at 171.45 92.7099 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -1389,7 +1896,7 @@
 			)
 		)
 		(property "Footprint" ""
-			(at 162.56 91.44 0)
+			(at 168.91 91.44 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -1400,7 +1907,7 @@
 			)
 		)
 		(property "Datasheet" ""
-			(at 162.56 91.44 0)
+			(at 168.91 91.44 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -1411,7 +1918,7 @@
 			)
 		)
 		(property "Description" "Resistor, small symbol"
-			(at 162.56 91.44 0)
+			(at 168.91 91.44 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -1509,6 +2016,193 @@
 			(project "my_project"
 				(path "/f035c44c-d15b-493a-bad8-a99c418b3e14"
 					(reference "#PWR02")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "Device:R_Small")
+		(at 191.77 91.44 0)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(fields_autoplaced yes)
+		(uuid "bfdfdfa7-801e-4582-8f70-be76b877282a")
+		(property "Reference" "R4"
+			(at 194.31 90.1699 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.016 1.016)
+				)
+				(justify left)
+			)
+		)
+		(property "Value" "R_Small"
+			(at 194.31 92.7099 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Footprint" ""
+			(at 191.77 91.44 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 191.77 91.44 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Resistor, small symbol"
+			(at 191.77 91.44 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(pin "2"
+			(uuid "09614403-abfc-4f54-8220-9ac7b3f9632a")
+		)
+		(pin "1"
+			(uuid "e1cb4162-21c8-4714-a6be-7a7d3a18012b")
+		)
+		(instances
+			(project "my_project"
+				(path "/f035c44c-d15b-493a-bad8-a99c418b3e14"
+					(reference "R4")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "Sensor_Pressure:ABPxxxxxxxxx0")
+		(at 104.14 96.52 0)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(fields_autoplaced yes)
+		(uuid "eb4c388b-60dd-4bc6-8750-5aaee2892009")
+		(property "Reference" "U2"
+			(at 92.71 95.2499 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify right)
+			)
+		)
+		(property "Value" "ABPxxxxxxxxx0"
+			(at 92.71 97.7899 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify right)
+			)
+		)
+		(property "Footprint" ""
+			(at 91.44 105.41 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" "https://prod-edam.honeywell.com/content/dam/honeywell-edam/sps/siot/en-us/products/sensors/pressure-sensors/board-mount-pressure-sensors/basic-abp-series/documents/sps-siot-basic-board-mount-pressure-abp-series-datasheet-32305128-ciid-155789.pdf?download=false"
+			(at 104.14 81.28 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Basic Board Mount Absolute Pressure Sensor, 60 mbar to 10 bar, 6 kPa to 1 MPa, 1 psi to 150 psi, I2C digital output, DIP-6 package"
+			(at 104.14 83.566 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property private "KLC_S5.1" "There are multiple matching footprints"
+			(at 104.14 115.57 0)
+			(hide yes)
+			(show_name yes)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(pin "3"
+			(uuid "8474bee0-2a3b-489e-8d21-9f721a0b3e46")
+		)
+		(pin "1"
+			(uuid "050604cf-83be-49a9-8875-604719a1354a")
+		)
+		(pin "6"
+			(uuid "f5e14030-0b40-4236-8222-0515178dd186")
+		)
+		(pin "5"
+			(uuid "56b53f7d-0754-4d98-9e50-100c928bbe59")
+		)
+		(pin "4"
+			(uuid "950e3d35-8d0a-48cc-a55e-e6c7bb8635b3")
+		)
+		(pin "2"
+			(uuid "1175418a-e812-4c91-8a41-3e4c27269ed9")
+		)
+		(instances
+			(project "my_project"
+				(path "/f035c44c-d15b-493a-bad8-a99c418b3e14"
+					(reference "U2")
 					(unit 1)
 				)
 			)
