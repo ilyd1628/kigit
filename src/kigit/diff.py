@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from parser import Net, Netlist
+from parser import Net, Netlist, Node
 
 
 @dataclass(frozen=True)
@@ -16,7 +16,7 @@ class NetlistDiff:
 
 
 def diff_netlists(old: Netlist, new: Netlist) -> NetlistDiff:
-    """Returns the NetlidtDiff object from two Netlists."""
+    """Returns the NetlistDiff object from two Netlists."""
 
     old_nets = {net.name: net for net in old.nets}
     new_nets = {net.name: net for net in new.nets}
@@ -30,3 +30,44 @@ def diff_netlists(old: Netlist, new: Netlist) -> NetlistDiff:
     )
 
     return NetlistDiff(added=added, removed=removed, changed=changed)
+
+
+def get_net_changes(old: Net, new: Net) -> dict | None:
+    if old == new:
+        return None
+
+    changes = {}
+    if old.code != new.code:
+        changes["code"] = {"old": old.code, "new": new.code}
+
+    if old.name != new.name:
+        changes["name"] = {"old": old.name, "new": new.name}
+
+    if old.net_class != new.net_class:
+        changes["net_class"] = {"old": old.net_class, "new": new.net_class}
+
+    if old.nodes != new.nodes:
+        changes["nodes"] = compare_node_lists(old.nodes, new.nodes)
+
+    return changes
+
+
+def compare_node_lists(
+    old_nodes: tuple[Node, ...], new_nodes: tuple[Node, ...]
+) -> dict:
+
+    # Assuming n.ref, n.pin can uniquely identify a node.
+    # TODO: Might change later if criteria isn't enough
+
+    old_dict = {(n.ref, n.pin): n for n in old_nodes}
+    new_dict = {(n.ref, n.pin): n for n in new_nodes}
+
+    return {
+        "added": [new_dict[key] for key in new_dict.keys() - old_dict.keys()],
+        "removed": [old_dict[key] for key in old_dict.keys() - new_dict.keys()],
+        "changed": [
+            {"old": old_dict[key], "new": new_dict[key]}
+            for key in old_dict.keys() & new_dict.keys()
+            if old_dict[key] != new_dict[key]
+        ],
+    }
