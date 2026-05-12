@@ -1,6 +1,7 @@
 import subprocess
 import shutil
 from pathlib import Path
+from constants import NETLIST_TEMP_DIR
 
 KICAD_CLI = "kicad-cli"
 
@@ -27,8 +28,20 @@ def export_netlist(sch_path: Path) -> str:
     if not sch_path.is_file():
         raise FileNotFoundError(sch_path)
 
-    result = subprocess.run(
-        [KICAD_CLI, "sch", "export", "netlist", "--format", "kicadxml", str(sch_path)],
+    ouput_path = Path(NETLIST_TEMP_DIR) / "netlist.xml"
+
+    out = subprocess.run(
+        [
+            "kicad-cli",
+            "sch",
+            "export",
+            "netlist",
+            "--format",
+            "kicadxml",
+            "--output",
+            ouput_path,
+            str(sch_path),
+        ],
         capture_output=True,
         text=True,
         encoding="utf-8",
@@ -36,7 +49,8 @@ def export_netlist(sch_path: Path) -> str:
         errors="replace",
     ).stdout
 
-    if not result:
-        raise KicadCliError(f"{KICAD_CLI} did not produce any output.")
+    if not out:
+        file = open(ouput_path)
+        return file.read()
     else:
-        return result
+        raise KicadCliError("Got an invalid response when calling kicad-cli")
