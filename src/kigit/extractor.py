@@ -1,7 +1,7 @@
 import subprocess
 import shutil
 from pathlib import Path
-from constants import NETLIST_TEMP_DIR
+from kigit.constants import NETLIST_TEMP_DIR
 
 KICAD_CLI = "kicad-cli"
 

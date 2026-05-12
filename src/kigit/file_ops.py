@@ -2,7 +2,7 @@ from os import getcwd, walk
 from os.path import join
 from pathlib import Path
 from shutil import rmtree
-from constants import SUBDIR_FOR_DIFFS, NETLIST_TEMP_DIR
+from kigit.constants import SUBDIR_FOR_DIFFS, NETLIST_TEMP_DIR
 
 
 def find_first_file(root_path: Path, extension: str, depth: int) -> Path | None:

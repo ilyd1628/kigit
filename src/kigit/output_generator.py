@@ -1,6 +1,6 @@
 from typing import Optional
-from parser import Node, Net
-from diff import NetlistDiff, get_net_changes, NetDiff
+from kigit.parser import Node, Net
+from kigit.diff import NetlistDiff, get_net_changes, NetDiff
 
 SECTION_SEPARATOR = "========================================="
 

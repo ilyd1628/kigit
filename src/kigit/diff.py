@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from parser import Net, Netlist, Node
+from kigit.parser import Net, Netlist, Node
 
 
 @dataclass(frozen=True)

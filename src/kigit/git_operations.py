@@ -1,6 +1,6 @@
 import shutil
 from pathlib import Path
-from constants import SUBDIR_FOR_DIFFS, REF_SCH_FILENAME
+from kigit.constants import SUBDIR_FOR_DIFFS, REF_SCH_FILENAME
 import subprocess
 
 

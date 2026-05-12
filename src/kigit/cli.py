@@ -2,12 +2,12 @@ import typer
 from typing import Annotated
 from pathlib import Path
 
-from extractor import export_netlist
-from parser import parse_netlist_from_xml
-from file_ops import find_first_file, cleanup_temp_data
-from git_operations import get_reference_file
-from diff import diff_netlists
-from output_generator import generate_output
+from kigit.extractor import export_netlist
+from kigit.parser import parse_netlist_from_xml
+from kigit.file_ops import find_first_file, cleanup_temp_data
+from kigit.git_operations import get_reference_file
+from kigit.diff import diff_netlists
+from kigit.output_generator import generate_output
 
 app = typer.Typer(no_args_is_help=True)
 
@@ -15,11 +15,11 @@ app = typer.Typer(no_args_is_help=True)
 @app.command()
 def diff(
     c1_ref: Annotated[str, typer.Argument()] = "HEAD",
-    c2_ref: Annotated[str, typer.Argument()] = None,
+    c2_ref: Annotated[str, typer.Argument()] | None = None,
     search_depth: Annotated[int, typer.Argument()] = 2,
-    search_directory: Annotated[str, typer.Argument()] = None,
+    search_directory: Annotated[Path, typer.Argument()] | None = None,
 ):
-    lookup_path = search_directory if search_directory != None else Path(".")
+    lookup_path = search_directory if search_directory is not None else Path(".")
     schematics_file_path = find_first_file(lookup_path, ".kicad_sch", search_depth)
 
     if schematics_file_path is None:
@@ -42,7 +42,7 @@ def diff(
     output = generate_output(netlist_diff)
 
     print(output)
-    
+
     cleanup_temp_data()
 
 
