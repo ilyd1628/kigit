@@ -1,8 +1,7 @@
 import shutil
 from pathlib import Path
+from constants import SUBDIR_FOR_DIFFS, REF_SCH_FILENAME
 import subprocess
-
-SUBDIR_FOR_DIFFS = ".kigit_temp"
 
 
 def _ensure_git_available() -> None:
@@ -37,3 +36,25 @@ def add_worktree_detached(project_root: Path, ref: str) -> Path:
 
     return temp_worktree
 
+
+def get_reference_file(ref: str, file_path: Path) -> Path:
+    out_file_path = Path(SUBDIR_FOR_DIFFS) / REF_SCH_FILENAME
+
+    try:
+        result = subprocess.run(
+            ["git", "show", f"{ref}:{file_path}"],
+            cwd=".",
+            text=True,
+            check=True,
+            capture_output=True,
+            encoding="utf-8",
+        )
+    except subprocess.CalledProcessError as e:
+        raise RuntimeError(
+            f"Failed to retrieve file '{file_path}' from git ref '{ref}': {e.stderr}"
+        )
+
+    out_file_path.parent.mkdir(parents=True, exist_ok=True)
+    out_file_path.write_text(result.stdout, encoding="utf-8")
+
+    return out_file_path
