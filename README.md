@@ -3,6 +3,7 @@
 # How to call
 
 Arguments (subject to change):
+
 - `function`: can be `diff` or `status` <u>(not yet implemented)</u>
 - `c1_ref` <u>(optional) (default: HEAD)</u>: Reference commit to be used for comparison with the file in the working directory.
 - `c2_ref` <u>(optional) (not yet used)</u>: Reference commit to be used for comparison with the first reference commit.
@@ -11,4 +12,4 @@ Arguments (subject to change):
 
 ## Example Call
 
-`python src/kigit/cli.py diff HEAD None 2 "tests/fixtures/"`
+`uv run kigit diff HEAD`

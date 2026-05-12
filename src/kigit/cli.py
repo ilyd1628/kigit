@@ -18,6 +18,7 @@ def diff(
     c2_ref: Annotated[str, typer.Argument()] | None = None,
     search_depth: Annotated[int, typer.Option()] = 2,
     search_directory: Annotated[Path, typer.Option()] = Path("."),
+    verbose: Annotated[bool, typer.Option("--verbose", "-v")] = False,
 ):
     schematics_file_path = find_first_file(search_directory, ".kicad_sch", search_depth)
 
@@ -40,7 +41,7 @@ def diff(
 
         netlist_diff = diff_netlists(ref_netlist, current_netlist)
 
-        output = generate_output(netlist_diff)
+        output = generate_output(netlist_diff, verbose)
 
         typer.echo(output)
 
