@@ -1,0 +1,139 @@
+from typing import Optional
+from parser import Node, Net
+from diff import NetlistDiff, get_net_changes, NetDiff
+
+SECTION_SEPARATOR = "========================================="
+
+
+def format_pin_function(pin_function: Optional[str]) -> str:
+    """Extract and format pin function from KiCad format."""
+    if not pin_function:
+        return ""
+
+    base_function = (
+        pin_function[: pin_function.rfind("_")] if "_" in pin_function else pin_function
+    )
+    return f"with {base_function} function "
+
+
+def format_node(node: Node, prefix: str = "") -> str:
+    """Format a single node for display."""
+    pin_func = format_pin_function(node.pin_function)
+    return f"{prefix}Element {node.ref} on pin {node.pin} {pin_func}and {node.pintype} type."
+
+
+def format_net_nodes(nodes: tuple[Node, ...], prefix: str = "") -> str:
+    """Format all nodes in a net."""
+    return "\n".join(format_node(node, prefix) for node in nodes)
+
+
+def generate_net_section(nets: frozenset[Net], section_type: str) -> str:
+    """Generate output for added/removed nets."""
+    if not nets:
+        return ""
+
+    prefix_map = {"added": "+ ", "removed": "- "}
+    prefix = prefix_map.get(section_type, "  ")
+
+    lines = []
+    for net in nets:
+        lines.append(f"\tConnection '{net.name}':")
+        for node in net.nodes:
+            lines.append(f"\t\t{prefix}{format_node(node)}")
+
+    header = f"{section_type.title()} Connections:\n"
+    body = "\n".join(lines) + "\n"
+    return header + body + "\n" + SECTION_SEPARATOR + "\n\n"
+
+
+def format_node_change(node_info: dict) -> str:
+    """Format a single changed node."""
+    old, new = node_info["old"], node_info["new"]
+    changes = []
+
+    if old.ref != new.ref:
+        changes.append(f"ref {old.ref} → {new.ref}")
+    if old.pin != new.pin:
+        changes.append(f"pin {old.pin} → {new.pin}")
+    if old.pin_function != new.pin_function:
+        changes.append(f"pin_function {old.pin_function} → {new.pin_function}")
+    if old.pintype != new.pintype:
+        changes.append(f"pintype {old.pintype} → {new.pintype}")
+
+    return ", ".join(changes) if changes else "no significant changes"
+
+
+def generate_node_changes(node_changes: dict) -> str:
+    """Generate output for node changes (added, removed, changed)."""
+    lines = []
+
+    if node_changes.get("added"):
+        lines.append("\t\tAdded nodes:")
+        for node in node_changes["added"]:
+            lines.append(
+                f"\t\t\t+ {node.ref} pin {node.pin} ({node.pin_function or 'no function'}, {node.pintype})"
+            )
+
+    if node_changes.get("changed"):
+        lines.append("\t\tChanged nodes:")
+        for change in node_changes["changed"]:
+            lines.append(f"\t\t\t* {format_node_change(change)}")
+
+    if node_changes.get("removed"):
+        lines.append("\t\tRemoved nodes:")
+        for node in node_changes["removed"]:
+            lines.append(
+                f"\t\t\t- {node.ref} pin {node.pin} ({node.pin_function or 'no function'}, {node.pintype})"
+            )
+
+    return "\n".join(lines)
+
+
+def generate_changed_section(changed_diffs: frozenset[NetDiff]) -> str:
+    """Generate output for changed nets."""
+    if not changed_diffs:
+        return ""
+
+    lines = ["Changed Connections:"]
+
+    for net_diff in changed_diffs:
+        old_net = net_diff.old
+        new_net = net_diff.new
+
+        if old_net == new_net:
+            continue
+
+        changes = get_net_changes(old_net, new_net)
+        if not changes:
+            continue
+
+        lines.append(f"\tNet '{old_net.name}' (code: {old_net.code}):")
+
+        for field_name, change_info in changes.items():
+            if field_name == "nodes":
+                lines.append(generate_node_changes(change_info))
+            else:
+                lines.append(
+                    f"\t\t* {field_name}: {change_info['old']} → {change_info['new']}"
+                )
+
+    body = "\n".join(lines) + "\n"
+    return body + "\n" + SECTION_SEPARATOR + "\n"
+
+
+def generate_output(netlist_diff: NetlistDiff) -> str:
+    """Generate human-readable output from netlist differences."""
+    sections = []
+
+    added_section = generate_net_section(netlist_diff.added, "added")
+    removed_section = generate_net_section(netlist_diff.removed, "removed")
+    changed_section = generate_changed_section(netlist_diff.changed)
+
+    if added_section:
+        sections.append(added_section)
+    if removed_section:
+        sections.append(removed_section)
+    if changed_section:
+        sections.append(changed_section)
+
+    return "".join(sections) if sections else "No changes to show\n"
