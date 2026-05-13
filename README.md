@@ -12,4 +12,4 @@ Arguments (subject to change):
 
 ## Example Call
 
-`uv run kigit diff HEAD`
+`uv run kigit diff`

@@ -50,8 +50,14 @@ def diff(
 
 
 @app.command()
-def status():
-    pass
+def status(
+    c1_ref: Annotated[str, typer.Argument()] = "HEAD",
+    c2_ref: Annotated[str, typer.Argument()] | None = None,
+    search_depth: Annotated[int, typer.Option()] = 2,
+    search_directory: Annotated[Path, typer.Option()] = Path("."),
+    verbose: Annotated[bool, typer.Option("--verbose", "-v")] = False,
+):
+    diff(c1_ref, c2_ref, search_depth, search_directory, verbose)
 
 
 if __name__ == "__main__":
