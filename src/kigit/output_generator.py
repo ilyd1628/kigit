@@ -75,19 +75,29 @@ def generate_node_changes(node_changes: dict) -> str:
         lines.append("\t\tAdded nodes:")
         for node in node_changes["added"]:
             lines.append(
-                f"\t\t\t+ {node.ref} pin {node.pin} ({node.pin_function or 'no function'}, {node.pintype})"
+                typer.style(
+                    f"\t\t\t+ {node.ref} pin {node.pin} ({node.pin_function or 'no function'}, {node.pintype})",
+                    fg=typer.colors.GREEN,
+                )
             )
 
     if node_changes.get("changed"):
         lines.append("\t\tChanged nodes:")
         for change in node_changes["changed"]:
-            lines.append(f"\t\t\t* {format_node_change(change)}")
+            lines.append(
+                typer.style(
+                    f"\t\t\t* {format_node_change(change)}", fg=typer.colors.YELLOW
+                )
+            )
 
     if node_changes.get("removed"):
         lines.append("\t\tRemoved nodes:")
         for node in node_changes["removed"]:
             lines.append(
-                f"\t\t\t- {node.ref} pin {node.pin} ({node.pin_function or 'no function'}, {node.pintype})"
+                typer.style(
+                    f"\t\t\t- {node.ref} pin {node.pin} ({node.pin_function or 'no function'}, {node.pintype})",
+                    fg=typer.colors.RED,
+                )
             )
 
     return "\n".join(lines)
