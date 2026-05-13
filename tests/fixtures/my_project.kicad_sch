@@ -1135,16 +1135,6 @@
 	)
 	(wire
 		(pts
-			(xy 135.89 111.76) (xy 160.02 111.76)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "08353d56-b9b9-4331-bcbb-547c13e5334f")
-	)
-	(wire
-		(pts
 			(xy 179.07 95.25) (xy 168.91 95.25)
 		)
 		(stroke
@@ -1680,89 +1670,7 @@
 				)
 			)
 		)
-	)
-	(symbol
-		(lib_id "Device:R_Small")
-		(at 160.02 99.06 0)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(fields_autoplaced yes)
-		(uuid "86abf4ad-a8f0-4d9a-8ebb-751a5ae38986")
-		(property "Reference" "R2"
-			(at 162.56 97.7899 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.016 1.016)
-				)
-				(justify left)
-			)
-		)
-		(property "Value" "9k"
-			(at 162.56 100.3299 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Footprint" ""
-			(at 160.02 99.06 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" ""
-			(at 160.02 99.06 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" "Resistor, small symbol"
-			(at 160.02 99.06 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "2"
-			(uuid "a42f944a-336f-4242-8ac0-8f82e6dcc434")
-		)
-		(pin "1"
-			(uuid "80844e53-42e8-4ea4-960c-852046e2566c")
-		)
-		(instances
-			(project "my_project"
-				(path "/f035c44c-d15b-493a-bad8-a99c418b3e14"
-					(reference "R2")
-					(unit 1)
-				)
-			)
-		)
-	)
+	)	
 	(symbol
 		(lib_id "Regulator_Linear:LT1762")
 		(at 135.89 95.25 0)

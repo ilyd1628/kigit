@@ -29,7 +29,6 @@ def format_net_nodes(nodes: tuple[Node, ...], prefix: str = "") -> str:
 
 
 def generate_net_section(nets: frozenset[Net], section_type: str) -> str:
-    """Generate output for added/removed nets."""
     if not nets:
         return ""
 
@@ -41,12 +40,12 @@ def generate_net_section(nets: frozenset[Net], section_type: str) -> str:
 
     lines = []
     for net in nets:
-        lines.append(f"\tConnection '{net.name}':")
+        lines.append(typer.style(f"\tNet '{net.name}':", fg=color))
         for node in net.nodes:
             prefix = "+ " if section_type == "added" else "- "
             lines.append(f"\t\t{prefix}{format_node(node)}")
 
-    header = typer.style(f"{section_type.title()} Connections:\n", fg=color, bold=True)
+    header = typer.style(f"{section_type.title()} Nets:\n", fg=color, bold=True)
     body = "\n".join(lines) + "\n"
     return header + body + "\n" + SECTION_SEPARATOR + "\n\n"
 
@@ -99,7 +98,7 @@ def generate_changed_section(changed_diffs: frozenset[NetDiff]) -> str:
     if not changed_diffs:
         return ""
 
-    lines = [typer.style("Changed Connections:", fg=typer.colors.YELLOW, bold=True)]
+    lines = [typer.style("Changed Nets:", fg=typer.colors.YELLOW, bold=True)]
 
     for net_diff in changed_diffs:
         old_net = net_diff.old
@@ -114,7 +113,7 @@ def generate_changed_section(changed_diffs: frozenset[NetDiff]) -> str:
 
         lines.append(
             typer.style(
-                f"\tNet '{old_net.name}' (code: {old_net.code}):",
+                f"\tNet '{old_net.name}':",  # dont need (code: {old_net.code}) - Ilya
                 fg=typer.colors.YELLOW,
             )
         )
@@ -153,23 +152,12 @@ def generate_output(netlist_diff: NetlistDiff, verbose: bool) -> str:
     return "".join(sections) if sections else "No changes to show\n"
 
 
-# def _generate_brief_output(netlist_diff: NetlistDiff) -> str:
-#     lines = []
-#     if netlist_diff.added:
-#         lines.append(f"+ {len(netlist_diff.added)} connection(s) added")
-#     if netlist_diff.removed:
-#         lines.append(f"- {len(netlist_diff.removed)} connection(s) removed")
-#     if netlist_diff.changed:
-#         lines.append(f"~ {len(netlist_diff.changed)} connection(s) changed")
-#     return "\n".join(lines) if lines else "No changes to show"
-
-
 def _generate_brief_output(netlist_diff: NetlistDiff) -> str:
     lines = []
     if netlist_diff.added:
         lines.append(
             typer.style(
-                f"+ {len(netlist_diff.added)} connection(s) added",
+                f"+ {len(netlist_diff.added)} net(s) added",
                 fg=typer.colors.GREEN,
                 bold=True,
             )
@@ -177,7 +165,7 @@ def _generate_brief_output(netlist_diff: NetlistDiff) -> str:
     if netlist_diff.removed:
         lines.append(
             typer.style(
-                f"- {len(netlist_diff.removed)} connection(s) removed",
+                f"- {len(netlist_diff.removed)} net(s) removed",
                 fg=typer.colors.RED,
                 bold=True,
             )
@@ -185,9 +173,9 @@ def _generate_brief_output(netlist_diff: NetlistDiff) -> str:
     if netlist_diff.changed:
         lines.append(
             typer.style(
-                f"~ {len(netlist_diff.changed)} connection(s) changed",
+                f"~ {len(netlist_diff.changed)} net(s) changed",
                 fg=typer.colors.YELLOW,
                 bold=True,
             )
         )
-    return "\n".join(lines) if lines else "No changes to show"
+    return "\n".join(lines) if lines else "No changes to show."

@@ -1,4 +1,4 @@
-from os import getcwd, walk
+from os import walk
 from os.path import join
 from pathlib import Path
 from shutil import rmtree

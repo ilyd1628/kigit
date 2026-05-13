@@ -15,18 +15,32 @@ class NetlistDiff:
     changed: frozenset[NetDiff]
 
 
+def _is_unconnected(net):
+    return net.name.startswith("unconnected-")
+
+
 def diff_netlists(old: Netlist, new: Netlist) -> NetlistDiff:
     """Returns the NetlistDiff object from two Netlists."""
 
-    old_nets = {net.name: net for net in old.nets}
-    new_nets = {net.name: net for net in new.nets}
+    old_nets = {net.name: net for net in old.nets if not _is_unconnected(net)}
+    new_nets = {net.name: net for net in new.nets if not _is_unconnected(net)}
 
     added = frozenset(new_nets[name] for name in new_nets.keys() - old_nets.keys())
     removed = frozenset(old_nets[name] for name in old_nets.keys() - new_nets.keys())
+
+    added_by_nodes = {frozenset(n.nodes): n for n in added}
+    removed_by_nodes = {frozenset(n.nodes): n for n in removed}
+
+    rename_keys = added_by_nodes.keys() & removed_by_nodes.keys()
+
+    added = frozenset(n for k, n in added_by_nodes.items() if k not in rename_keys)
+    removed = frozenset(n for k, n in removed_by_nodes.items() if k not in rename_keys)
+
     changed = frozenset(
         NetDiff(old=old_nets[name], new=new_nets[name])
         for name in old_nets.keys() & new_nets.keys()
         if old_nets[name] != new_nets[name]
+        and get_net_changes(old_nets[name], new_nets[name]) is not None
     )
 
     return NetlistDiff(added=added, removed=removed, changed=changed)
@@ -37,8 +51,8 @@ def get_net_changes(old: Net, new: Net) -> dict | None:
         return None
 
     changes = {}
-    if old.code != new.code:
-        changes["code"] = {"old": old.code, "new": new.code}
+    # if old.code != new.code:
+    #     changes["code"] = {"old": old.code, "new": new.code}
 
     if old.name != new.name:
         changes["name"] = {"old": old.name, "new": new.name}
