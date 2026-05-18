@@ -27,5 +27,5 @@ def find_first_file(root_path: Path, extension: str, depth: int) -> Path | None:
 
 
 def cleanup_temp_data():
-    rmtree(SUBDIR_FOR_DIFFS)
-    rmtree(NETLIST_TEMP_DIR)
+    rmtree(SUBDIR_FOR_DIFFS, ignore_errors=True)
+    rmtree(NETLIST_TEMP_DIR, ignore_errors=True)

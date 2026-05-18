@@ -42,7 +42,7 @@ def get_reference_file(ref: str, file_path: Path) -> Path:
 
     try:
         result = subprocess.run(
-            ["git", "show", f"{ref}:{file_path}"],
+            ["git", "show", f"{ref}:{Path(file_path).as_posix()}"],
             cwd=".",
             text=True,
             check=True,
