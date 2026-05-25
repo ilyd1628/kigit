@@ -8,8 +8,9 @@ from kigit.file_ops import find_first_file, cleanup_temp_data
 from kigit.git_operations import get_reference_file
 from kigit.diff import diff_netlists
 from kigit.output_generator import generate_output
+from kigit.health_checker import verify_dependencies
 from kigit.logger import configure_logger, get_logger
-from kigit.constants import STATUS_MESSAGES, LOG_DIR
+from kigit.constants import STATUS_MESSAGES, LOG_DIR, SCHEMATICS_FILE_EXTENSION
 from kigit.message_printer import print_message
 
 logger = get_logger()
@@ -23,6 +24,11 @@ def init():
 
 
 @app.command()
+def check_health() -> bool:
+    verify_dependencies(silent=False)
+
+
+@app.command()
 def diff(
     c1_ref: Annotated[str, typer.Argument()] = "HEAD",
     c2_ref: Annotated[str | None, typer.Argument()] = None,
@@ -30,18 +36,25 @@ def diff(
     search_directory: Annotated[Path, typer.Option()] = Path("."),
     verbose: Annotated[bool, typer.Option("--verbose", "-v")] = False,
 ):
-    schematics_file_path = find_first_file(search_directory, ".kicad_sch", search_depth)
-
-    if schematics_file_path is None:
-        print_message(
-            formatted_message=STATUS_MESSAGES[
-                "NO_SCHEMATICS_FILE_FOUND_MESSAGE"
-            ].format(search_directory=search_directory),
-            type="Error",
-        )
-        raise typer.Exit(code=1)
-
     try:
+        result = verify_dependencies()
+
+        if not result:
+            raise typer.Exit(code=1)
+
+        schematics_file_path = find_first_file(
+            search_directory, SCHEMATICS_FILE_EXTENSION, search_depth
+        )
+
+        if schematics_file_path is None:
+            print_message(
+                formatted_message=STATUS_MESSAGES[
+                    "NO_SCHEMATICS_FILE_FOUND_MESSAGE"
+                ].format(search_directory=search_directory),
+                type="Error",
+            )
+            raise typer.Exit(code=1)
+
         c1_sch_path = get_reference_file(c1_ref, schematics_file_path)
         c1_netlist_xml = export_netlist(c1_sch_path)
         c1_netlist = parse_netlist_from_xml(c1_netlist_xml)
@@ -54,7 +67,10 @@ def diff(
         c2_netlist = parse_netlist_from_xml(c2_netlist_xml)
 
         netlist_diff = diff_netlists(c1_netlist, c2_netlist)
-        typer.echo(generate_output(netlist_diff, verbose))
+
+        print_message(generate_output(netlist_diff, verbose), type="Override")
+    except typer.Exit:
+        pass
     except Exception as x:
         logger.error(x)
         print_message(
