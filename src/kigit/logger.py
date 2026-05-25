@@ -1,4 +1,4 @@
-from kigit.constants import LOG_DIR, LOGGER_KEY
+from kigit.constants import LOG_DIR, LOGGER_KEY, LOG_FILE_NAME
 from pathlib import Path
 
 import logging
@@ -18,11 +18,11 @@ def ensure_log_path_exists():
 def configure_logger():
     ensure_log_path_exists()
     logger = get_logger()
-    
+
     # Remove all present handlers to avoid duplicate logging messages
     logger.handlers.clear()
-    
-    path = Path(".") / LOG_DIR / "kigit.log"
+
+    path = Path(".") / LOG_DIR / LOG_FILE_NAME
     logging.basicConfig(
         format="[%(levelname)s]\nDate: %(asctime)s\nFile: (%(filename)s)\nLine: %(lineno)d\nFunction: %(funcName)s\nLog Message: %(message)s\n================",
         handlers=[logging.FileHandler(Path(path))],
