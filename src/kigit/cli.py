@@ -9,13 +9,14 @@ from kigit.git_operations import get_reference_file
 from kigit.diff import diff_netlists
 from kigit.output_generator import generate_output
 from kigit.logger import configure_logger, get_logger
-from kigit.constants import LOG_DIR
+from kigit.constants import STATUS_MESSAGES, LOG_DIR
 from kigit.message_printer import print_message
 
 logger = get_logger()
 app = typer.Typer(no_args_is_help=True)
 
 
+# Runs before each command
 @app.callback()
 def init():
     configure_logger()
@@ -33,10 +34,10 @@ def diff(
 
     if schematics_file_path is None:
         print_message(
-            "No schematics file (.kicad_sch) has been found with the current parameters."
-            + "Try adjusting the search depth if the file is nested.\n"
-            + f"Path used: {search_directory}",
-            "Error",
+            formatted_message=STATUS_MESSAGES[
+                "NO_SCHEMATICS_FILE_FOUND_MESSAGE"
+            ].format(search_directory=search_directory),
+            type="Error",
         )
         raise typer.Exit(code=1)
 
@@ -57,8 +58,10 @@ def diff(
     except Exception as x:
         logger.error(x)
         print_message(
-            f"App has exited with an exception. See the '{LOG_DIR}' folder for app logs.",
-            "Error",
+            formatted_message=STATUS_MESSAGES["GENERAL_EXCEPTION_MESSAGE"].format(
+                log_dir=LOG_DIR
+            ),
+            type="Error",
         )
     finally:
         cleanup_temp_data()
