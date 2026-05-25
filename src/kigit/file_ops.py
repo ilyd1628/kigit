@@ -2,7 +2,8 @@ from os import walk
 from os.path import join
 from pathlib import Path
 from shutil import rmtree
-from kigit.constants import SUBDIR_FOR_DIFFS, NETLIST_TEMP_DIR
+import re
+from kigit.constants import SUBDIR_FOR_DIFFS, NETLIST_TEMP_DIR, IGNORED_LOOKUP_PATHS
 
 
 def find_first_file(root_path: Path, extension: str, depth: int) -> Path | None:
@@ -18,6 +19,17 @@ def find_first_file(root_path: Path, extension: str, depth: int) -> Path | None:
         if current_depth > depth:
             dirs.clear()
             continue
+
+        result = [
+            path
+            for path in IGNORED_LOOKUP_PATHS
+            if (path in dirpath)
+        ]
+
+        if bool(result):
+            continue
+
+        print(dirpath)
 
         for file in files:
             if file.endswith(extension):
