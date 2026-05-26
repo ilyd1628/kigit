@@ -46,7 +46,7 @@ def verify_dependencies(silent: bool = True) -> bool:
         print_message(STATUS_MESSAGES["KICAD_NOT_FOUND_MESSAGE"], type="Error")
         has_errors = True
 
-    if silent == False and has_errors == False:
+    if not silent and not has_errors:
         print_message("All dependencies OK. Ready to use kigit.", type="Success")
 
     return not has_errors

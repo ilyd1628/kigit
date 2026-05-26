@@ -25,7 +25,7 @@ def init():
 
 @app.command()
 def check_health() -> bool:
-    verify_dependencies(silent=False)
+    return verify_dependencies(silent=False)
 
 
 @app.command()
