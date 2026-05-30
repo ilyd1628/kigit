@@ -1,3 +1,9 @@
+# Copyright (c) 2026 RUB-SELAB-2026
+#
+# Licensed under the MIT License.
+# See the LICENSE file in the project root for full license information.
+
+
 from dataclasses import dataclass
 from typing import Optional
 import xml.etree.ElementTree as ET
