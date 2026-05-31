@@ -51,8 +51,6 @@ def get_net_changes(old: Net, new: Net) -> dict | None:
         return None
 
     changes = {}
-    # if old.code != new.code:
-    #     changes["code"] = {"old": old.code, "new": new.code}
 
     if old.name != new.name:
         changes["name"] = {"old": old.name, "new": new.name}
