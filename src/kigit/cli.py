@@ -1,6 +1,7 @@
 import typer
 from typing import Annotated
 from pathlib import Path
+from typer import rich_utils
 
 from kigit.extractor import export_netlist
 from kigit.parser import parse_netlist_from_xml
@@ -12,9 +13,24 @@ from kigit.health_checker import verify_dependencies
 from kigit.logger import configure_logger, get_logger
 from kigit.constants import STATUS_MESSAGES, LOG_DIR, SCHEMATICS_FILE_EXTENSION
 from kigit.message_printer import print_message
+import importlib.metadata
 
 logger = get_logger()
-app = typer.Typer(no_args_is_help=True)
+
+# Override color of help subtext to white.
+rich_utils.STYLE_HELPTEXT = ""
+
+app = typer.Typer(
+    no_args_is_help=True,
+    rich_markup_mode="rich",
+    help="""
+    Welcome to kigit :sparkles:
+    
+    Use [bold bright_green]kigit[/bold bright_green] or [bold bright_green]kigit --help[/bold bright_green] for general help and [bold bright_green]kigit COMMAND --help[/bold bright_green] for help on a specific command.
+    
+    :warning:  [yellow]Important:[/yellow] In order for this tool to work, committing an initial schematics file to the git repository is expected. An untracked schematics file won't work.
+    """,
+)
 
 
 # Runs before each command
@@ -24,18 +40,65 @@ def init():
 
 
 @app.command()
-def check_health() -> bool:
-    return verify_dependencies(silent=False)
+def version():
+    """
+    Gives app version.
+    """
+    version = importlib.metadata.version("kigit")
+    print_message(f"kigit version {version}", type="Override")
+
+
+@app.command()
+def check_health():
+    """
+    Checks if all required dependencies to run kigit are present on the system.
+    """
+
+    verify_dependencies(silent=False)
 
 
 @app.command()
 def diff(
-    c1_ref: Annotated[str, typer.Argument()] = "HEAD",
-    c2_ref: Annotated[str | None, typer.Argument()] = None,
-    search_depth: Annotated[int, typer.Option()] = 2,
-    search_directory: Annotated[Path, typer.Option()] = Path("."),
-    verbose: Annotated[bool, typer.Option("--verbose", "-v")] = False,
+    c1_ref: Annotated[
+        str,
+        typer.Option(
+            "--c1-ref", "-c1", help="Hash of reference commit for comparison."
+        ),
+    ] = "HEAD",
+    c2_ref: Annotated[
+        str | None,
+        typer.Option(
+            "--c2-ref",
+            "-c2",
+            help="Hash of reference commit for comparison with the first reference commit.",
+        ),
+    ] = None,
+    search_depth: Annotated[
+        int,
+        typer.Option(
+            "--search-depth",
+            "-p",
+            help="Search depth when looking up the schematics file.",
+        ),
+    ] = 2,
+    search_directory: Annotated[
+        Path,
+        typer.Option(
+            "--search-directory", "-d", help="Root path for schematics file lookup."
+        ),
+    ] = Path("."),
+    verbose: Annotated[
+        bool,
+        typer.Option("--verbose", "-v", help="Shows a more detailed diffing output."),
+    ] = False,
 ):
+    """
+    Summarizes differences between two KiCad project states in a structured and understandable way, filtering out noise from formatting, ordering, and tool-generated metadata.
+
+    [deep_sky_blue1]Remarks:[/deep_sky_blue1]
+    When omitting the second reference commit, the comparison will be done between the first reference commit (default: HEAD) and the file in the working directory.
+    """
+
     try:
         result = verify_dependencies()
 
@@ -85,7 +148,16 @@ def diff(
 
 
 @app.command()
-def status(verbose: Annotated[bool, typer.Option("--verbose", "-v")] = False):
+def status(
+    verbose: Annotated[
+        bool,
+        typer.Option("--verbose", "-v", help="Shows a more detailed diffing output."),
+    ] = False,
+):
+    """
+    Does [bold bright_green]kigit diff[/bold bright_green] between working directory and HEAD.
+    """
+
     diff(verbose=verbose)
 
 
