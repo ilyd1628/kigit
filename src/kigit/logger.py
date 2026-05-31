@@ -24,6 +24,6 @@ def configure_logger():
 
     path = Path(".") / LOG_DIR / LOG_FILE_NAME
     logging.basicConfig(
-        format="[%(levelname)s]\nDate: %(asctime)s\nFile: (%(filename)s)\nLine: %(lineno)d\nFunction: %(funcName)s\nLog Message: %(message)s\n================",
+        format="\n[%(levelname)s]\nDate: %(asctime)s\nFile: (%(filename)s)\nLine: %(lineno)d\nFunction: %(funcName)s\nLog Message: %(message)s\n",
         handlers=[logging.FileHandler(Path(path))],
     )

@@ -136,7 +136,7 @@ def diff(
     except typer.Exit:
         pass
     except Exception as x:
-        logger.error(x)
+        logger.exception(x)
         print_message(
             formatted_message=STATUS_MESSAGES["GENERAL_EXCEPTION_MESSAGE"].format(
                 log_dir=LOG_DIR
