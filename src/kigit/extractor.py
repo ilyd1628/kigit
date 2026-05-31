@@ -1,13 +1,8 @@
 import subprocess
-import shutil
 from pathlib import Path
 from kigit.constants import NETLIST_TEMP_DIR
 
 KICAD_CLI = "kicad-cli"
-
-
-class KicadCliError(RuntimeError):
-    """Raised when kicad-cli is missing or doesn't return zero."""
 
 
 def export_netlist(sch_path: Path) -> str:
@@ -17,28 +12,30 @@ def export_netlist(sch_path: Path) -> str:
         raise FileNotFoundError(sch_path)
 
     ouput_path = Path(NETLIST_TEMP_DIR) / "netlist.xml"
+    ouput_path.parent.mkdir(parents=True, exist_ok=True)
 
-    out = subprocess.run(
-        [
-            "kicad-cli",
-            "sch",
-            "export",
-            "netlist",
-            "--format",
-            "kicadxml",
-            "--output",
-            ouput_path,
-            str(sch_path),
-        ],
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        check=True,
-        errors="replace",
-    ).stdout
+    try:
+        subprocess.run(
+            [
+                "kicad-cli",
+                "sch",
+                "export",
+                "netlist",
+                "--format",
+                "kicadxml",
+                "--output",
+                ouput_path,
+                sch_path.as_posix(),
+            ],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            check=True,
+        ).stdout
 
-    if not out:
-        file = open(ouput_path)
-        return file.read()
-    else:
-        raise KicadCliError("Got an invalid response when calling kicad-cli")
+        with open(ouput_path) as file:
+            return file.read()
+    except subprocess.CalledProcessError as e:
+        raise RuntimeError(
+            f"Got an invalid response when calling kicad-cli:\n Error:\n {e.stderr}"
+        )
