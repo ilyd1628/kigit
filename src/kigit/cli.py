@@ -63,6 +63,7 @@ def diff(
             c2_sch_path = schematics_file_path
         else:
             c2_sch_path = get_reference_file(c2_ref, schematics_file_path)
+
         c2_netlist_xml = export_netlist(c2_sch_path)
         c2_netlist = parse_netlist_from_xml(c2_netlist_xml)
 
