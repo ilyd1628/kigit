@@ -11,24 +11,34 @@ def find_first_file(root_path: Path, extension: str, depth: int) -> Path | None:
     if not extension.startswith("."):
         extension = "." + extension
 
-    current_directory = root_path
+    for dirpath, dirs, files in walk(root_path):
+        current_dir = Path(dirpath).relative_to(root_path)
 
-    for dirpath, dirs, files in walk(current_directory):
-        current_depth = dirpath.count("/")
+        current_depth = len(current_dir.parts)
         if current_depth > depth:
             dirs.clear()
             continue
 
-        result = [path for path in IGNORED_LOOKUP_PATHS if (path in dirpath)]
-
-        if bool(result):
-            continue
+        dirs[:] = [d for d in dirs if not should_ignore_path(current_dir / d)]
 
         for file in files:
             if file.endswith(extension):
                 return Path(join(dirpath, file))
 
     return None
+
+
+def should_ignore_path(path: Path) -> bool:
+    for ignored in IGNORED_LOOKUP_PATHS:
+        ignored_path = Path(ignored)
+        try:
+            path.relative_to(ignored_path)
+            return True
+        except ValueError:
+            # Not relative, continue
+            pass
+
+    return False
 
 
 def cleanup_temp_data():
