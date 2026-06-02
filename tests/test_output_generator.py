@@ -21,14 +21,14 @@ def _strip_ansi(text):
 def test_brief_output_for_empty_diff():
     assert (
         generate_output(EMPTY_DIFF, verbose=False)
-        == STATUS_MESSAGES["NO_CHANES_TO_SHOW_MESSAGE"]
+        == STATUS_MESSAGES["NO_CHANGES_TO_SHOW_MESSAGE"]
     )
 
 
 def test_verbose_output_for_empty_diff():
     assert (
         generate_output(EMPTY_DIFF, verbose=True)
-        == STATUS_MESSAGES["NO_CHANES_TO_SHOW_MESSAGE"]
+        == STATUS_MESSAGES["NO_CHANGES_TO_SHOW_MESSAGE"]
     )
 
 
