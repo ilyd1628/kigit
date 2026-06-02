@@ -58,4 +58,4 @@ def test_brief_counts_match_diff_sizes(old, new):
     if diff.removed:
         assert f"{len(diff.removed)} net(s) removed" in out
     if diff.changed:
-        assert f"{len(diff.changed)} net(s) added" in out
+        assert f"{len(diff.changed)} net(s) changed" in out
