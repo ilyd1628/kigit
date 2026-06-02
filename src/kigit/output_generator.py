@@ -2,6 +2,7 @@ import typer
 from typing import Optional
 from kigit.parser import Node, Net
 from kigit.diff import NetlistDiff, get_net_changes, NetDiff
+from kigit.constants import STATUS_MESSAGES
 
 SECTION_SEPARATOR = "========================================="
 
@@ -159,7 +160,9 @@ def generate_output(netlist_diff: NetlistDiff, verbose: bool) -> str:
     if changed_section:
         sections.append(changed_section)
 
-    return "".join(sections) if sections else "No changes to show\n"
+    return (
+        "".join(sections) if sections else STATUS_MESSAGES["NO_CHANGES_TO_SHOW_MESSAGE"]
+    )
 
 
 def _generate_brief_output(netlist_diff: NetlistDiff) -> str:
@@ -188,4 +191,4 @@ def _generate_brief_output(netlist_diff: NetlistDiff) -> str:
                 bold=True,
             )
         )
-    return "\n".join(lines) if lines else "No changes to show."
+    return "\n".join(lines) if lines else STATUS_MESSAGES["NO_CHANGES_TO_SHOW_MESSAGE"]
