@@ -1,0 +1,64 @@
+import typer
+
+from kigit import message_printer
+
+
+def _capture(monkeypatch):
+    # Monkeypatch the typer.style and typer.echo and return a dict recording fg colour and err flag
+    rec = {}
+    monkeypatch.setattr(
+        message_printer.typer,
+        "style",
+        lambda msg, fg=None, **kw: rec.update(fg=fg) or msg,
+    )
+    monkeypatch.setattr(
+        message_printer.typer,
+        "echo",
+        lambda msg, err=False: rec.update(echoed=msg, err=err),
+    )
+    return rec
+
+
+def test_error_uses_bright_red(monkeypatch):
+    rec = _capture(monkeypatch)
+    message_printer.print_message("boom", type="Error")
+    assert rec["fg"] == typer.colors.BRIGHT_RED
+    assert rec["err"] is True
+
+
+def test_success_uses_bright_green(monkeypatch):
+    rec = _capture(monkeypatch)
+    message_printer.print_message("pow", type="Success")
+    assert rec["fg"] == typer.colors.BRIGHT_GREEN
+    assert rec["err"] is False
+
+
+def test_warning_uses_bright_yellow(monkeypatch):
+    rec = _capture(monkeypatch)
+    message_printer.print_message("rrrratatatata", type="Warning")
+    assert rec["fg"] == typer.colors.BRIGHT_YELLOW
+    assert rec["err"] is False
+
+
+def test_information_uses_bright_blue(monkeypatch):
+    rec = _capture(monkeypatch)
+    message_printer.print_message("fyi", type="Information")
+    assert rec["fg"] == typer.colors.BRIGHT_BLUE
+
+
+def test_override_forces_no_colour_and_stdout(monkeypatch):
+    # Assert that override keeps whatever colours the message already carries
+    rec = {}
+
+    def fake_style(msg, **kw):
+        rec["style_kwargs"] = kw
+        return msg
+
+    def fake_echo(msg):
+        rec["echoed"] = msg
+
+    monkeypatch.setattr(message_printer.typer, "style", fake_style)
+    monkeypatch.setattr(message_printer.typer, "echo", fake_echo)
+    message_printer.print_message("plain", type="Override")
+    assert rec["style_kwargs"] == {}
+    assert rec["echoed"] == "plain"

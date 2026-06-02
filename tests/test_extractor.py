@@ -1,0 +1,62 @@
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from kigit import extractor
+
+
+def test_missing_schematic_raises_file_not_found(tmp_path):
+    with pytest.raises(FileNotFoundError):
+        extractor.export_netlist(tmp_path / "does_not_exist.kicad_sch")
+
+
+def test_export_returns_netlist_xml(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    sch = tmp_path / "board.kicad_sch"
+    sch.write_text("(kicad_sch)")
+    xml = "<export><nets></nets></export>"
+
+    def fake_run(cmd, **kwargs):
+        out_path = Path(cmd[cmd.index("--output") + 1])
+        out_path.write_text(xml, encoding="utf-8")
+        return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+
+    monkeypatch.setattr(extractor.subprocess, "run", fake_run)
+    assert extractor.export_netlist(sch) == xml
+
+
+def test_kicad_cli_failure_is_wrapped_with_stderr(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    sch = tmp_path / "board.kicad_sch"
+    sch.write_text("(kicad_sch)")
+
+    def fake_run(cmd, **kwargs):
+        raise subprocess.CalledProcessError(1, cmd, stderr="boom: bad schematic")
+
+    monkeypatch.setattr(extractor.subprocess, "run", fake_run)
+    with pytest.raises(RuntimeError, match="boom: bad schematic"):
+        extractor.export_netlist(sch)
+
+
+def test_export_invokes_kicad_cli_netlist_export(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    sch = tmp_path / "board.kicad_sch"
+    sch.write_text("(kicad_sch)")
+    captured = {}
+
+    def fake_run(cmd, **kwargs):
+        captured["cmd"] = cmd
+        Path(cmd[cmd.index("--output") + 1]).write_text("<export/>", encoding="utf-8")
+        return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+
+    monkeypatch.setattr(extractor.subprocess, "run", fake_run)
+    extractor.export_netlist(sch)
+    assert captured["cmd"][:5] == [
+        "kicad-cli",
+        "sch",
+        "export",
+        "netlist",
+        "--format",
+    ]
+    assert "kicadxml" in captured["cmd"]
