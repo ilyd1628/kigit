@@ -5,4 +5,4 @@ __pycache__
 .kigit_netlist_temp
 .kigit_temp
 *.lck
-log/
+kigit-log/
