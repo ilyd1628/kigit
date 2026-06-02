@@ -8,7 +8,7 @@ from os import walk
 from os.path import join
 from pathlib import Path
 from shutil import rmtree
-from kigit.constants import SUBDIR_FOR_DIFFS, NETLIST_TEMP_DIR
+from kigit.constants import SUBDIR_FOR_DIFFS, NETLIST_TEMP_DIR, IGNORED_LOOKUP_PATHS
 
 
 def find_first_file(root_path: Path, extension: str, depth: int) -> Path | None:
@@ -17,13 +17,15 @@ def find_first_file(root_path: Path, extension: str, depth: int) -> Path | None:
     if not extension.startswith("."):
         extension = "." + extension
 
-    current_directory = root_path
+    for dirpath, dirs, files in walk(root_path):
+        current_dir = Path(dirpath).relative_to(root_path)
 
-    for dirpath, dirs, files in walk(current_directory):
-        current_depth = dirpath.count("/")
+        current_depth = len(current_dir.parts)
         if current_depth > depth:
             dirs.clear()
             continue
+
+        dirs[:] = [d for d in dirs if not should_ignore_path(current_dir / d)]
 
         for file in files:
             if file.endswith(extension):
@@ -32,6 +34,22 @@ def find_first_file(root_path: Path, extension: str, depth: int) -> Path | None:
     return None
 
 
+def should_ignore_path(path: Path) -> bool:
+    for ignored in IGNORED_LOOKUP_PATHS:
+        ignored_path = Path(ignored)
+        try:
+            path.relative_to(ignored_path)
+            return True
+        except ValueError:
+            # Not relative, continue
+            pass
+
+    return False
+
+
 def cleanup_temp_data():
-    rmtree(SUBDIR_FOR_DIFFS, ignore_errors=True)
-    rmtree(NETLIST_TEMP_DIR, ignore_errors=True)
+    if Path.exists(Path(SUBDIR_FOR_DIFFS)):
+        rmtree(SUBDIR_FOR_DIFFS, ignore_errors=True)
+
+    if Path.exists(Path(NETLIST_TEMP_DIR)):
+        rmtree(NETLIST_TEMP_DIR, ignore_errors=True)

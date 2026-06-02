@@ -3,6 +3,19 @@
 # Licensed under the MIT License.
 # See the LICENSE file in the project root for full license information.
 
+SCHEMATICS_FILE_EXTENSION = ".kicad_sch"
+IGNORED_LOOKUP_PATHS = [".git", ".history", "kigit-log"]
 NETLIST_TEMP_DIR = ".kigit_netlist_temp"
 SUBDIR_FOR_DIFFS = ".kigit_temp"
 REF_SCH_FILENAME = "schematic.kicad_sch"
+LOGGER_KEY = "c_logger"
+LOG_DIR = "kigit-log"
+LOG_FILE_NAME = "kigit.log"
+
+STATUS_MESSAGES = {
+    "NO_SCHEMATICS_FILE_FOUND_MESSAGE": "No schematics file (.kicad_sch) has been found with the current parameters. Try adjusting the search depth if the file is nested.\nRoot path used: '{search_directory}'",
+    "GENERAL_EXCEPTION_MESSAGE": "App has exited with an exception. See the '{log_dir}' folder for app logs.",
+    "GIT_NOT_FOUND_MESSAGE": "Couldn't find Git on your system. Git is required for this tool to work.",
+    "KICAD_NOT_FOUND_MESSAGE": "Couldn't find KiCad on your system. KiCad is required for this tool to work.",
+    "NO_CHANGES_TO_SHOW_MESSAGE": "No changes to show.\n",
+}

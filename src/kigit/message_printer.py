@@ -1,0 +1,27 @@
+from typing import Literal
+
+import typer
+
+
+def print_message(
+    formatted_message: str,
+    type: Literal[
+        "Error", "Success", "Warning", "Information", "Override"
+    ] = "Override",
+):
+    if type == "Error":
+        color = typer.colors.BRIGHT_RED
+    elif type == "Warning":
+        color = typer.colors.BRIGHT_YELLOW
+    elif type == "Success":
+        color = typer.colors.BRIGHT_GREEN
+    elif type == "Information":
+        color = typer.colors.BRIGHT_BLUE
+    else:
+        color = typer.colors.WHITE
+
+    if type == "Override":
+        # Use the colors that are specified in the message
+        typer.echo(typer.style(formatted_message))
+    else:
+        typer.echo(typer.style(formatted_message, color), err=type == "Error")

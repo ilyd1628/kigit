@@ -7,6 +7,7 @@
 import typer
 from typing import Annotated
 from pathlib import Path
+from typer import rich_utils
 
 from kigit.extractor import export_netlist
 from kigit.parser import parse_netlist_from_xml
@@ -14,30 +15,115 @@ from kigit.file_ops import find_first_file, cleanup_temp_data
 from kigit.git_operations import get_reference_file
 from kigit.diff import diff_netlists
 from kigit.output_generator import generate_output
+from kigit.health_checker import verify_dependencies
+from kigit.logger import configure_logger, get_logger
+from kigit.constants import STATUS_MESSAGES, LOG_DIR, SCHEMATICS_FILE_EXTENSION
+from kigit.message_printer import print_message
+import importlib.metadata
 
-app = typer.Typer(no_args_is_help=True)
+logger = get_logger()
+
+# Override color of help subtext to white.
+rich_utils.STYLE_HELPTEXT = ""
+
+app = typer.Typer(
+    no_args_is_help=True,
+    rich_markup_mode="rich",
+    help="""
+    Welcome to kigit :sparkles:
+    
+    Use [bold bright_green]kigit[/bold bright_green] or [bold bright_green]kigit --help[/bold bright_green] for general help and [bold bright_green]kigit COMMAND --help[/bold bright_green] for help on a specific command.
+    
+    :warning:  [yellow]Important:[/yellow] In order for this tool to work, committing an initial schematics file to the git repository is expected. An untracked schematics file won't work.
+    """,
+)
+
+
+# Runs before each command
+@app.callback()
+def init():
+    configure_logger()
+
+
+@app.command()
+def version():
+    """
+    Gives app version.
+    """
+    version = importlib.metadata.version("kigit")
+    print_message(f"kigit version {version}", type="Override")
+
+
+@app.command()
+def check_health():
+    """
+    Checks if all required dependencies to run kigit are present on the system.
+    """
+
+    verify_dependencies(silent=False)
 
 
 @app.command()
 def diff(
-    c1_ref: Annotated[str, typer.Argument()] = "HEAD",
-    c2_ref: Annotated[str | None, typer.Argument()] = None,
-    search_depth: Annotated[int, typer.Option()] = 2,
-    search_directory: Annotated[Path, typer.Option()] = Path("."),
-    verbose: Annotated[bool, typer.Option("--verbose", "-v")] = False,
+    c1_ref: Annotated[
+        str,
+        typer.Option(
+            "--c1-ref", "-c1", help="Hash of reference commit for comparison."
+        ),
+    ] = "HEAD",
+    c2_ref: Annotated[
+        str | None,
+        typer.Option(
+            "--c2-ref",
+            "-c2",
+            help="Hash of reference commit for comparison with the first reference commit.",
+        ),
+    ] = None,
+    search_depth: Annotated[
+        int,
+        typer.Option(
+            "--search-depth",
+            "-p",
+            help="Search depth when looking up the schematics file.",
+        ),
+    ] = 2,
+    search_directory: Annotated[
+        Path,
+        typer.Option(
+            "--search-directory", "-d", help="Root path for schematics file lookup."
+        ),
+    ] = Path("."),
+    verbose: Annotated[
+        bool,
+        typer.Option("--verbose", "-v", help="Shows a more detailed diffing output."),
+    ] = False,
 ):
-    schematics_file_path = find_first_file(search_directory, ".kicad_sch", search_depth)
+    """
+    Summarizes differences between two KiCad project states in a structured and understandable way, filtering out noise from formatting, ordering, and tool-generated metadata.
 
-    if schematics_file_path is None:
-        typer.echo(
-            "No schematics file (.kicad_sch) has been found with the current parameters."
-            + "Try adjusting the search depth if the file is nested.\n"
-            + f"Path used: {search_directory}",
-            err=True,
-        )
-        raise typer.Exit(code=1)
+    [deep_sky_blue1]Remarks:[/deep_sky_blue1]
+    When omitting the second reference commit, the comparison will be done between the first reference commit (default: HEAD) and the file in the working directory.
+    """
 
     try:
+        result = verify_dependencies()
+
+        if not result:
+            raise typer.Exit(code=1)
+
+        schematics_file_path = find_first_file(
+            search_directory, SCHEMATICS_FILE_EXTENSION, search_depth
+        )
+
+        if schematics_file_path is None:
+            print_message(
+                formatted_message=STATUS_MESSAGES[
+                    "NO_SCHEMATICS_FILE_FOUND_MESSAGE"
+                ].format(search_directory=search_directory),
+                type="Error",
+            )
+            raise typer.Exit(code=1)
+
         c1_sch_path = get_reference_file(c1_ref, schematics_file_path)
         c1_netlist_xml = export_netlist(c1_sch_path)
         c1_netlist = parse_netlist_from_xml(c1_netlist_xml)
@@ -46,18 +132,38 @@ def diff(
             c2_sch_path = schematics_file_path
         else:
             c2_sch_path = get_reference_file(c2_ref, schematics_file_path)
+
         c2_netlist_xml = export_netlist(c2_sch_path)
         c2_netlist = parse_netlist_from_xml(c2_netlist_xml)
 
         netlist_diff = diff_netlists(c1_netlist, c2_netlist)
-        typer.echo(generate_output(netlist_diff, verbose))
 
+        print_message(generate_output(netlist_diff, verbose), type="Override")
+    except typer.Exit:
+        pass
+    except Exception as x:
+        logger.exception(x)
+        print_message(
+            formatted_message=STATUS_MESSAGES["GENERAL_EXCEPTION_MESSAGE"].format(
+                log_dir=LOG_DIR
+            ),
+            type="Error",
+        )
     finally:
         cleanup_temp_data()
 
 
 @app.command()
-def status(verbose: Annotated[bool, typer.Option("--verbose", "-v")] = False):
+def status(
+    verbose: Annotated[
+        bool,
+        typer.Option("--verbose", "-v", help="Shows a more detailed diffing output."),
+    ] = False,
+):
+    """
+    Does [bold bright_green]kigit diff[/bold bright_green] between working directory and HEAD.
+    """
+
     diff(verbose=verbose)
 
 

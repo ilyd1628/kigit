@@ -3,8 +3,8 @@
 # Licensed under the MIT License.
 # See the LICENSE file in the project root for full license information.
 
-
 from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Optional
 import xml.etree.ElementTree as ET
 
@@ -19,7 +19,7 @@ class Node:
 
 @dataclass(frozen=True)
 class Net:
-    code: str
+    code: str = field(compare=False)
     name: str
     net_class: str
     nodes: tuple["Node", ...]
@@ -41,18 +41,18 @@ def parse_netlist_from_xml(xml: str) -> Netlist:
     for net_el in nets_tag.findall("net"):
         nodes = tuple(
             Node(
-                ref=node_el.attrib["ref"],
-                pin=node_el.attrib["pin"],
+                ref=node_el.attrib.get("ref"),
+                pin=node_el.attrib.get("pin"),
                 pin_function=node_el.attrib.get("pinfunction"),
-                pintype=node_el.attrib["pintype"],
+                pintype=node_el.attrib.get("pintype"),
             )
             for node_el in net_el.findall("node")
         )
         nets.append(
             Net(
-                code=net_el.attrib["code"],
-                name=net_el.attrib["name"],
-                net_class=net_el.attrib["class"],
+                code=net_el.attrib.get("code"),
+                name=net_el.attrib.get("name"),
+                net_class=net_el.attrib.get("class"),
                 nodes=nodes,
             )
         )
