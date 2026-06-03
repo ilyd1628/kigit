@@ -9,7 +9,7 @@ runner = CliRunner()
 
 def _mock_happy_path(monkeypatch, output="DIFF-OUTPUT"):
     monkeypatch.setattr(cli, "verify_dependencies", lambda *a, **k: True)
-    monkeypatch.setattr(cli, "find_first_file", lambda *a, **k: Path("board.kicad_sch"))
+    monkeypatch.setattr(cli, "find_sch_file", lambda *a, **k: Path("board.kicad_sch"))
     monkeypatch.setattr(
         cli, "get_reference_file", lambda ref, path: Path("ref.kicad_sch")
     )
@@ -60,7 +60,7 @@ def test_diff_passes_both_refs_when_given(monkeypatch):
 
 def test_diff_no_schematic_reports_message(monkeypatch):
     monkeypatch.setattr(cli, "verify_dependencies", lambda *a, **k: True)
-    monkeypatch.setattr(cli, "find_first_file", lambda *a, **k: None)
+    monkeypatch.setattr(cli, "find_sch_file", lambda *a, **k: None)
     monkeypatch.setattr(cli, "cleanup_temp_data", lambda: None)
     result = runner.invoke(cli.app, ["diff"])
     assert "No schematics file" in result.output
@@ -69,7 +69,7 @@ def test_diff_no_schematic_reports_message(monkeypatch):
 def test_diff_always_cleans_up_temp_data(monkeypatch):
     calls = {"n": 0}
     monkeypatch.setattr(cli, "verify_dependencies", lambda *a, **k: True)
-    monkeypatch.setattr(cli, "find_first_file", lambda *a, **k: None)
+    monkeypatch.setattr(cli, "find_sch_file", lambda *a, **k: None)
     monkeypatch.setattr(
         cli, "cleanup_temp_data", lambda: calls.update(n=calls["n"] + 1)
     )
@@ -85,7 +85,7 @@ def test_no_args_shows_help():
 
 def test_diff_no_schematic_exits_nonzero(monkeypatch):
     monkeypatch.setattr(cli, "verify_dependencies", lambda *a, **k: True)
-    monkeypatch.setattr(cli, "find_first_file", lambda *a, **k: None)
+    monkeypatch.setattr(cli, "find_sch_file", lambda *a, **k: None)
     monkeypatch.setattr(cli, "cleanup_temp_data", lambda: None)
     result = runner.invoke(cli.app, ["diff"])
     assert result.exit_code != 0

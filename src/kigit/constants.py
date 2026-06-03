@@ -4,6 +4,7 @@
 # See the LICENSE file in the project root for full license information.
 
 SCHEMATICS_FILE_EXTENSION = ".kicad_sch"
+PROJECT_FILE_EXTENSION = ".kicad_pro"
 IGNORED_LOOKUP_PATHS = [".git", ".history", "kigit-log"]
 NETLIST_TEMP_DIR = ".kigit_netlist_temp"
 SUBDIR_FOR_DIFFS = ".kigit_temp"

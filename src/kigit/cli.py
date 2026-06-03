@@ -11,7 +11,7 @@ from typer import rich_utils
 
 from kigit.extractor import export_netlist
 from kigit.parser import parse_netlist_from_xml
-from kigit.file_ops import find_first_file, cleanup_temp_data
+from kigit.file_ops import find_sch_file, cleanup_temp_data
 from kigit.git_operations import get_reference_file
 from kigit.diff import diff_netlists
 from kigit.output_generator import generate_output
@@ -112,7 +112,7 @@ def diff(
         if not result:
             raise typer.Exit(code=1)
 
-        schematics_file_path = find_first_file(
+        schematics_file_path = find_sch_file(
             search_directory, SCHEMATICS_FILE_EXTENSION, search_depth
         )
 
