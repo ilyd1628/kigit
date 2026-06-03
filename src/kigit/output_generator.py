@@ -6,7 +6,7 @@
 import typer
 from typing import Optional
 from kigit.parser import Node, Net
-from kigit.diff import NetlistDiff, get_net_changes, NetDiff
+from kigit.diff import NetRename, NetlistDiff, get_net_changes, NetDiff
 from kigit.constants import STATUS_MESSAGES
 
 SECTION_SEPARATOR = "========================================="
@@ -146,6 +146,28 @@ def generate_changed_section(changed_diffs: frozenset[NetDiff]) -> str:
     return body + "\n" + SECTION_SEPARATOR + "\n"
 
 
+def generate_renamed_section(net_renames: frozenset[NetRename]) -> str:
+    """Generate output for changed nets."""
+    if not net_renames:
+        return ""
+
+    lines = [typer.style("Renamed Nets:", fg=typer.colors.BRIGHT_MAGENTA, bold=True)]
+
+    for net_rename in net_renames:
+        old_net = net_rename.old
+        new_net = net_rename.new
+
+        lines.append(
+            typer.style(
+                f"\tNet renamed: '{old_net.name}' -> '{new_net.name}'",  # dont need (code: {old_net.code}) - Ilya
+                typer.colors.BRIGHT_MAGENTA,
+            )
+        )
+
+    body = "\n".join(lines) + "\n"
+    return body + "\n" + SECTION_SEPARATOR + "\n"
+
+
 def generate_output(netlist_diff: NetlistDiff, verbose: bool) -> str:
     """Generate human-readable output from netlist differences."""
 
@@ -157,6 +179,7 @@ def generate_output(netlist_diff: NetlistDiff, verbose: bool) -> str:
     added_section = generate_net_section(netlist_diff.added, "added")
     removed_section = generate_net_section(netlist_diff.removed, "removed")
     changed_section = generate_changed_section(netlist_diff.changed)
+    renamed_secion = generate_renamed_section(netlist_diff.renamed)
 
     if added_section:
         sections.append(added_section)
@@ -164,6 +187,8 @@ def generate_output(netlist_diff: NetlistDiff, verbose: bool) -> str:
         sections.append(removed_section)
     if changed_section:
         sections.append(changed_section)
+    if renamed_secion:
+        sections.append(renamed_secion)
 
     return (
         "".join(sections) if sections else STATUS_MESSAGES["NO_CHANGES_TO_SHOW_MESSAGE"]
@@ -193,6 +218,14 @@ def _generate_brief_output(netlist_diff: NetlistDiff) -> str:
             typer.style(
                 f"~ {len(netlist_diff.changed)} net(s) changed",
                 fg=typer.colors.YELLOW,
+                bold=True,
+            )
+        )
+    if netlist_diff.renamed:
+        lines.append(
+            typer.style(
+                f"~ {len(netlist_diff.renamed)} net(s) renamed",
+                fg=typer.colors.BRIGHT_MAGENTA,
                 bold=True,
             )
         )

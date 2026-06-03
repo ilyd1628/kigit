@@ -4,7 +4,13 @@
 # See the LICENSE file in the project root for full license information.
 
 from dataclasses import dataclass
-from kigit.parser import Net, Netlist, Node
+from kigit.parser import Net, Node
+
+
+@dataclass(frozen=True)
+class NetRename:
+    old: Net
+    new: Net
 
 
 @dataclass(frozen=True)
@@ -18,37 +24,52 @@ class NetlistDiff:
     added: frozenset[Net]
     removed: frozenset[Net]
     changed: frozenset[NetDiff]
+    renamed: frozenset[NetRename]
 
 
-def _is_unconnected(net):
-    return net.name.startswith("unconnected-")
+def _match_renames(removed, added):
+    candidates = [
+        (r, a)
+        for r in removed
+        for a in added
+        if r.nodes and set(r.nodes) == set(a.nodes)
+    ]
+
+    candidates.sort(key=lambda pair: (pair[0].name, pair[1].name))
+
+    used_old, used_new, renames = set(), set(), []
+    for r, a in candidates:
+        if r.name in used_old or a.name in used_new:
+            continue
+        renames.append(NetRename(old=r, new=a))
+        used_old.add(r.name)
+        used_new.add(a.name)
+
+    leftover_removed = frozenset(r for r in removed if r.name not in used_old)
+    leftover_added = frozenset(a for a in added if a.name not in used_new)
+    return frozenset(renames), leftover_removed, leftover_added
 
 
-def diff_netlists(old: Netlist, new: Netlist) -> NetlistDiff:
-    """Returns the NetlistDiff object from two Netlists."""
-
-    old_nets = {net.name: net for net in old.nets if not _is_unconnected(net)}
-    new_nets = {net.name: net for net in new.nets if not _is_unconnected(net)}
+def diff_netlists(old, new):
+    old_nets = {n.name: n for n in old.nets if not _is_unconnected(n)}
+    new_nets = {n.name: n for n in new.nets if not _is_unconnected(n)}
 
     added = frozenset(new_nets[name] for name in new_nets.keys() - old_nets.keys())
     removed = frozenset(old_nets[name] for name in old_nets.keys() - new_nets.keys())
 
-    added_by_nodes = {frozenset(n.nodes): n for n in added}
-    removed_by_nodes = {frozenset(n.nodes): n for n in removed}
-
-    rename_keys = added_by_nodes.keys() & removed_by_nodes.keys()
-
-    added = frozenset(n for k, n in added_by_nodes.items() if k not in rename_keys)
-    removed = frozenset(n for k, n in removed_by_nodes.items() if k not in rename_keys)
+    renamed, removed, added = _match_renames(removed, added)
 
     changed = frozenset(
         NetDiff(old=old_nets[name], new=new_nets[name])
         for name in old_nets.keys() & new_nets.keys()
-        if old_nets[name] != new_nets[name]
-        and get_net_changes(old_nets[name], new_nets[name]) is not None
+        if get_net_changes(old_nets[name], new_nets[name])  # truthy = real change
     )
 
-    return NetlistDiff(added=added, removed=removed, changed=changed)
+    return NetlistDiff(added=added, removed=removed, changed=changed, renamed=renamed)
+
+
+def _is_unconnected(net):
+    return net.name.startswith("unconnected-")
 
 
 def get_net_changes(old: Net, new: Net) -> dict | None:

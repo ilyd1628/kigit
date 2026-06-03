@@ -141,6 +141,7 @@ def test_changing_nodes_is_reported_as_changed(base, extra_node):
 def test_rename_is_reported(base):
     assume(len(base.nets) > 0)
     victim = base.nets[0]
+    assume(len(victim.nodes) > 0)
     renamed = Net(
         code=victim.code,
         name=victim.name + "_RENAMED",
@@ -149,7 +150,10 @@ def test_rename_is_reported(base):
     )
     new = Netlist(nets=(renamed,) + base.nets[1:])
     result = diff_netlists(base, new)
-    assert result.added or result.removed or result.changed
+    assert result.renamed
+    assert not result.added
+    assert not result.removed
+    assert not result.changed
 
 
 @given(netlists())
