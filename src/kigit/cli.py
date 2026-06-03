@@ -20,6 +20,7 @@ from kigit.logger import configure_logger, get_logger
 from kigit.constants import STATUS_MESSAGES, LOG_DIR, SCHEMATICS_FILE_EXTENSION
 from kigit.message_printer import print_message
 import importlib.metadata
+import sys
 
 logger = get_logger()
 
@@ -139,8 +140,8 @@ def diff(
         netlist_diff = diff_netlists(c1_netlist, c2_netlist)
 
         print_message(generate_output(netlist_diff, verbose), type="Override")
-    except typer.Exit:
-        pass
+    except typer.Exit as e:
+        sys.exit(e.exit_code)
     except Exception as x:
         logger.exception(x)
         print_message(

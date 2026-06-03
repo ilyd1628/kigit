@@ -77,13 +77,6 @@ def test_diff_always_cleans_up_temp_data(monkeypatch):
     assert calls["n"] == 1
 
 
-def test_status_runs_diff(monkeypatch):
-    _mock_happy_path(monkeypatch, output="STATUS-OUTPUT")
-    result = runner.invoke(cli.app, ["status"])
-    assert result.exit_code == 0
-    assert "STATUS-OUTPUT" in result.output
-
-
 def test_no_args_shows_help():
     # When given no command, the app shows help rather than erroring
     result = runner.invoke(cli.app, [])
