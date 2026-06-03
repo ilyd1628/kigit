@@ -153,19 +153,5 @@ def diff(
         cleanup_temp_data()
 
 
-@app.command()
-def status(
-    verbose: Annotated[
-        bool,
-        typer.Option("--verbose", "-v", help="Shows a more detailed diffing output."),
-    ] = False,
-):
-    """
-    Does [bold bright_green]kigit diff[/bold bright_green] between working directory and HEAD.
-    """
-
-    diff(verbose=verbose)
-
-
 if __name__ == "__main__":
     app()
