@@ -3,7 +3,6 @@
 # Licensed under the MIT License.
 # See the LICENSE file in the project root for full license information.
 
-
 from os import walk
 from os.path import join
 from pathlib import Path

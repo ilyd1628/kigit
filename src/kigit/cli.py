@@ -3,7 +3,6 @@
 # Licensed under the MIT License.
 # See the LICENSE file in the project root for full license information.
 
-
 import typer
 from typing import Annotated
 from pathlib import Path
