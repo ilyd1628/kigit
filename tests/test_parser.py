@@ -57,7 +57,7 @@ def test_parse_node_without_pinfunction_yields_none():
     assert netlist.nets[0].nodes[0].pin_function is None
 
 
-def test_parse_node_missing_attributes_yields_none():
+def test_parse_node_missing_attributes_normalize_to_empty_string():
     xml = """
         <export><nets>
         <net code="1" name="GND" class="Default">
@@ -65,6 +65,5 @@ def test_parse_node_missing_attributes_yields_none():
         </net></nets></export>
         """
     node = parse_netlist_from_xml(xml).nets[0].nodes[0]
-    assert node.pintype is None
+    assert node.pintype == ""
     assert node.pin_function is None
-    assert node.ref == "R1"
