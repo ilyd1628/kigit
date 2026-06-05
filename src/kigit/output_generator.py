@@ -8,6 +8,7 @@ from typing import Optional
 from kigit.parser import Node, Net
 from kigit.diff import NetRename, NetlistDiff, get_net_changes, NetDiff
 from kigit.constants import STATUS_MESSAGES
+from kigit.semantic_categorization import classify_net_properties
 
 SECTION_SEPARATOR = "========================================="
 
@@ -137,13 +138,9 @@ def generate_changed_section(changed_diffs: frozenset[NetDiff]) -> str:
 
     lines = [typer.style("Changed Nets:", fg=typer.colors.YELLOW, bold=True)]
 
-    #traverses through the changed diffs and looks for changed nets, if found, they get appended to lines.
-    for net_diff in changed_diffs:
+    for net_diff in sorted(changed_diffs, key=lambda nd: nd.old.name):
         old_net = net_diff.old
         new_net = net_diff.new
-
-        if old_net == new_net:
-            continue
 
         changes = get_net_changes(old_net, new_net)
         if not changes:
@@ -151,12 +148,23 @@ def generate_changed_section(changed_diffs: frozenset[NetDiff]) -> str:
 
         lines.append(
             typer.style(
-                f"\tNet '{old_net.name}':",  # dont need (code: {old_net.code}) - Ilya
+                f"\tNet '{old_net.name}':",
                 fg=typer.colors.YELLOW,
             )
         )
 
-        # If the changed element is a node, it will define the node changes and appends it to lines.
+        properties = classify_net_properties(new_net)
+        if properties:
+            lines.append(f"\t\t* properties: {', '.join(properties)}")
+
+        if net_diff.impact_tags:
+            lines.append(
+                typer.style(
+                    f"\t\t* impact: {', '.join(net_diff.impact_tags)}",
+                    fg=typer.colors.CYAN,
+                )
+            )
+
         for field_name, change_info in changes.items():
             if field_name == "nodes":
                 lines.append(generate_node_changes(change_info))
@@ -167,6 +175,7 @@ def generate_changed_section(changed_diffs: frozenset[NetDiff]) -> str:
 
     #returns formatted the changed nets.
     body = "\n".join(lines) + "\n"
+
     return body + "\n" + SECTION_SEPARATOR + "\n"
 
 

@@ -6,3 +6,4 @@ __pycache__
 .kigit_temp
 *.lck
 kigit-log/
+my_project-backups/

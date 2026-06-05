@@ -5,6 +5,7 @@
 
 from dataclasses import dataclass
 from kigit.parser import Net, Node
+from kigit.semantic_categorization import classify_change_impact
 
 
 @dataclass(frozen=True)
@@ -19,6 +20,7 @@ class NetDiff:
     """Lists the old and new version of a Net"""
     new: Net
     old: Net
+    impact_tags: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -68,14 +70,21 @@ def diff_netlists(old, new):
 
     renamed, removed, added = _match_renames(removed, added)
 
-    changed = frozenset(
-        NetDiff(old=old_nets[name], new=new_nets[name])
-        for name in old_nets.keys() & new_nets.keys()
-        if get_net_changes(old_nets[name], new_nets[name])  # truthy = real change
+    changed = set()
+    for name in old_nets.keys() & new_nets.keys():
+        old_net = old_nets[name]
+        new_net = new_nets[name]
+
+        changes = get_net_changes(old_net, new_net)
+        if not changes:
+            continue
+
+        impact_tags = tuple(classify_change_impact(old_net, new_net, changes))
+        changed.add(NetDiff(old=old_net, new=new_net, impact_tags=impact_tags))
+
+    return NetlistDiff(
+        added=added, removed=removed, changed=frozenset(changed), renamed=renamed
     )
-    
-    # returns a NetListDiff of all the changes.
-    return NetlistDiff(added=added, removed=removed, changed=changed, renamed=renamed)
 
 
 def _is_unconnected(net):
