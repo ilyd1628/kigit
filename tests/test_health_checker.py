@@ -11,6 +11,7 @@ from kigit import health_checker
 
 
 def _mock_subprocess(available):
+    """Immitates a subprocess run."""
 
     def fake_run(cmd, **kwargs):
         tool = cmd[0]
@@ -23,7 +24,7 @@ def _mock_subprocess(available):
 
 @pytest.fixture
 def captured_messages(monkeypatch):
-    # Capture print_message calls so nothing is printed during tests.
+    """Capture print_message calls so nothing is printed during tests."""
     messages = []
     monkeypatch.setattr(
         health_checker,
@@ -34,6 +35,7 @@ def captured_messages(monkeypatch):
 
 
 def test_check_git_true_when_present(monkeypatch):
+    """Tests if the git check is true when git is installed."""
     monkeypatch.setattr(
         health_checker.subprocess, "run", _mock_subprocess({"git": True})
     )
@@ -41,6 +43,7 @@ def test_check_git_true_when_present(monkeypatch):
 
 
 def test_check_git_false_when_absent(monkeypatch):
+    """Tests if the git check is false when git is not installed."""
     monkeypatch.setattr(
         health_checker.subprocess, "run", _mock_subprocess({"git": False})
     )
@@ -48,6 +51,7 @@ def test_check_git_false_when_absent(monkeypatch):
 
 
 def test_check_git_false_on_nonzero_exit(monkeypatch):
+    """Tests if the git check is marked as false if the return has a non zero exit."""
     def fake_run(cmd, **kwargs):
         raise subprocess.CalledProcessError(1, cmd)
 
@@ -56,6 +60,7 @@ def test_check_git_false_on_nonzero_exit(monkeypatch):
 
 
 def test_check_kicad_true_when_present(monkeypatch):
+    """Tests if the KiCad cli check is true when the KiCad cli is installed."""
     monkeypatch.setattr(
         health_checker.subprocess, "run", _mock_subprocess({"kicad-cli": True})
     )
@@ -63,6 +68,7 @@ def test_check_kicad_true_when_present(monkeypatch):
 
 
 def test_check_kicad_false_when_absent(monkeypatch):
+    """Tests if the KiCad cli check is false when the KiCad cli is not installed."""
     monkeypatch.setattr(
         health_checker.subprocess, "run", _mock_subprocess({"kicad-cli": False})
     )
@@ -70,6 +76,7 @@ def test_check_kicad_false_when_absent(monkeypatch):
 
 
 def test_verify_dependencies_true_when_all_present(monkeypatch, captured_messages):
+    """Tests if the dependency check is true when all dependencies are installed."""
     monkeypatch.setattr(
         health_checker.subprocess,
         "run",
@@ -79,6 +86,7 @@ def test_verify_dependencies_true_when_all_present(monkeypatch, captured_message
 
 
 def test_verify_dependencies_false_when_git_missing(monkeypatch, captured_messages):
+    """Tests if the dependency check is false when git is not installed."""
     monkeypatch.setattr(
         health_checker.subprocess,
         "run",
@@ -89,6 +97,7 @@ def test_verify_dependencies_false_when_git_missing(monkeypatch, captured_messag
 
 
 def test_verify_dependencies_false_when_kicad_missing(monkeypatch, captured_messages):
+    """Tests if the dependency check is false when the KiCad cli is not installed."""
     monkeypatch.setattr(
         health_checker.subprocess,
         "run",
@@ -100,6 +109,7 @@ def test_verify_dependencies_false_when_kicad_missing(monkeypatch, captured_mess
 def test_verify_dependencies_success_message_when_not_silent(
     monkeypatch, captured_messages
 ):
+    """Tests if the dependency check success message is shown when not on silent."""
     monkeypatch.setattr(
         health_checker.subprocess,
         "run",
@@ -110,6 +120,7 @@ def test_verify_dependencies_success_message_when_not_silent(
 
 
 def test_verify_dependencies_silent_by_default(monkeypatch, captured_messages):
+    """Tests if the dependency check is silent by default."""
     monkeypatch.setattr(
         health_checker.subprocess,
         "run",

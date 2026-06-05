@@ -31,11 +31,13 @@ def _reset_logging():
 
 
 def test_get_logger_uses_the_configured_key():
+    """Tests if the logger uses the configurated key."""
     assert logger.get_logger().name == LOGGER_KEY
     assert logger.get_logger() is logger.get_logger()
 
 
 def test_ensure_log_path_creates_directory(tmp_path, monkeypatch):
+    """Tests if the log path creates a directory."""
     monkeypatch.chdir(tmp_path)
     logger.ensure_log_path_exists()
     assert (tmp_path / LOG_DIR).is_dir()
@@ -44,6 +46,7 @@ def test_ensure_log_path_creates_directory(tmp_path, monkeypatch):
 def test_ensure_calling_log_with_existing_directory_does_not_raise(
     tmp_path, monkeypatch
 ):
+    """Tests if a log call with an existing directory does not raise an error."""
     monkeypatch.chdir(tmp_path)
     logger.ensure_log_path_exists()
     logger.ensure_log_path_exists()
@@ -51,6 +54,7 @@ def test_ensure_calling_log_with_existing_directory_does_not_raise(
 
 
 def test_configure_logger_creates_log_dir_and_clears_handlers(tmp_path, monkeypatch):
+    """Tests if configurating the logger creates a log directory and clears the handlers."""
     monkeypatch.chdir(tmp_path)
     logger.get_logger().addHandler(logging.NullHandler())
     logger.configure_logger()

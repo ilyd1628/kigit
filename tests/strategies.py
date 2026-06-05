@@ -38,7 +38,9 @@ single_nets = st.builds(
 
 @st.composite
 def netlists(draw, with_unconnected=False):
+    """Returns a Netlist with randomly drawn Nets."""
     names = draw(st.lists(NET_NAMES, max_size=6, unique=True))
+    # If a Net has unconnected Nets it lists them in names with a corresponding text.
     if with_unconnected:
         names = names + draw(
             st.lists(
@@ -47,6 +49,7 @@ def netlists(draw, with_unconnected=False):
                 unique=True,
             )
         )
+    # Creates a tuple of Nets(code, name, net_class, nodes) from the names.
     nets = tuple(
         Net(
             code=str(i + 1),
@@ -60,8 +63,10 @@ def netlists(draw, with_unconnected=False):
 
 
 def net_names(net_set):
+    """Returns the names of the nets in the given net_set."""
     return {n.name for n in net_set}
 
 
 def changed_names(netlist_diff):
+    """Returns the old name for each element where the name changed in the netlist_diff."""
     return {nd.old.name for nd in netlist_diff.changed}

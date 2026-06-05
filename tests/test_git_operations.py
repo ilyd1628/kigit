@@ -13,6 +13,7 @@ from kigit.constants import REF_SCH_FILENAME, SUBDIR_FOR_DIFFS
 
 
 def test_writes_content_and_returns_temp_path(tmp_path, monkeypatch):
+    """Tests if written content returns a temporary path."""
     monkeypatch.chdir(tmp_path)
     content = "(kicad_sch (version 20250101))"
 
@@ -26,6 +27,7 @@ def test_writes_content_and_returns_temp_path(tmp_path, monkeypatch):
 
 
 def test_builds_git_show_ref_colon_path(tmp_path, monkeypatch):
+    """Tests if the git reference file gets shown with the right path."""
     # For cross platform
     monkeypatch.chdir(tmp_path)
     captured = {}
@@ -41,6 +43,7 @@ def test_builds_git_show_ref_colon_path(tmp_path, monkeypatch):
 
 
 def test_failure_is_wrapped_with_ref_and_stderr(tmp_path, monkeypatch):
+    """Tests if a failure is shown with reference and standard error."""
     monkeypatch.chdir(tmp_path)
 
     def fake_run(cmd, **kwargs):
