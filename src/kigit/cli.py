@@ -106,6 +106,7 @@ def diff(
     """
 
     try:
+        #Looks if the schematic file is on given path.
         result = verify_dependencies()
 
         if not result:
@@ -123,22 +124,26 @@ def diff(
                 type="Error",
             )
             raise typer.Exit(code=1)
-
+        # builds and parses xml through the KiCad cli of the sch.
         c1_sch_path = get_reference_file(c1_ref, schematics_file_path)
         c1_netlist_xml = export_netlist(c1_sch_path)
         c1_netlist = parse_netlist_from_xml(c1_netlist_xml)
 
+        # if the second file is none it takes the other path, else it gets the reference.
         if c2_ref is None:
             c2_sch_path = schematics_file_path
         else:
             c2_sch_path = get_reference_file(c2_ref, schematics_file_path)
 
+        # builds and parses xml through the KiCad cli of the sch.
         c2_netlist_xml = export_netlist(c2_sch_path)
         c2_netlist = parse_netlist_from_xml(c2_netlist_xml)
 
         netlist_diff = diff_netlists(c1_netlist, c2_netlist)
 
         print_message(generate_output(netlist_diff, verbose), type="Override")
+        
+    # error messages
     except typer.Exit as e:
         sys.exit(e.exit_code)
     except Exception as x:
@@ -149,6 +154,7 @@ def diff(
             ),
             type="Error",
         )
+    # cleans temporal data.
     finally:
         cleanup_temp_data()
 

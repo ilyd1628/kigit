@@ -10,10 +10,12 @@ import logging
 
 
 def get_logger():
+    """returns the logger."""
     return logging.getLogger(LOGGER_KEY)
 
 
 def ensure_log_path_exists():
+    """looks if the given path is existing."""
     path = Path(".") / LOG_DIR
 
     if not path.exists():
@@ -21,6 +23,7 @@ def ensure_log_path_exists():
 
 
 def configure_logger():
+    """Sets the configuration of the logger with the path."""
     ensure_log_path_exists()
     logger = get_logger()
 

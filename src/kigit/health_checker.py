@@ -9,6 +9,7 @@ from kigit.message_printer import print_message
 
 
 def check_git() -> bool:
+    """Checks if git is installed on the device."""
     try:
         subprocess.run(
             ["git", "--version"],
@@ -24,6 +25,7 @@ def check_git() -> bool:
 
 
 def check_kicad() -> bool:
+    """Checks if the KiCad command line tool is installed on the device."""
     try:
         subprocess.run(
             ["kicad-cli", "--version"],
@@ -39,6 +41,7 @@ def check_kicad() -> bool:
 
 
 def verify_dependencies(silent: bool = True) -> bool:
+    """Verifies if all dependencies(KiCad cli, git) are existing."""
     has_git = check_git()
     has_kicad = check_kicad()
     has_errors = False

@@ -14,6 +14,7 @@ def print_message(
         "Error", "Success", "Warning", "Information", "Override"
     ] = "Override",
 ):
+    """Sets color of printed messages, with Error(bright red), Warning(bright yellow), Success(bright green), Information(bright blue) and Override(custom)."""
     if type == "Error":
         color = typer.colors.BRIGHT_RED
     elif type == "Warning":
