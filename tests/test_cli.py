@@ -13,6 +13,7 @@ runner = CliRunner()
 
 
 def _mock_happy_path(monkeypatch, output="DIFF-OUTPUT"):
+    """Mocks the happy path."""
     monkeypatch.setattr(cli, "verify_dependencies", lambda *a, **k: True)
     monkeypatch.setattr(cli, "find_sch_file", lambda *a, **k: Path("board.kicad_sch"))
     monkeypatch.setattr(
@@ -26,6 +27,7 @@ def _mock_happy_path(monkeypatch, output="DIFF-OUTPUT"):
 
 
 def test_version_prints_package_version(monkeypatch):
+    """Tests if the version is printed correct."""
     monkeypatch.setattr(cli.importlib.metadata, "version", lambda name: "9.9.9")
     result = runner.invoke(cli.app, ["version"])
     assert result.exit_code == 0
@@ -33,6 +35,7 @@ def test_version_prints_package_version(monkeypatch):
 
 
 def test_check_health_runs_non_silent(monkeypatch):
+    """Test if check_health runs in non silent mode."""
     seen = {}
     monkeypatch.setattr(
         cli,
@@ -45,6 +48,7 @@ def test_check_health_runs_non_silent(monkeypatch):
 
 
 def test_diff_happy_path_shows_output(monkeypatch):
+    """Tests if the happy path (ideal errorfree process run) shows an output."""
     _mock_happy_path(monkeypatch)
     result = runner.invoke(cli.app, ["diff"])
     assert result.exit_code == 0
@@ -52,6 +56,7 @@ def test_diff_happy_path_shows_output(monkeypatch):
 
 
 def test_diff_passes_both_refs_when_given(monkeypatch):
+    """Tests if the diff parses both references when given 2."""
     refs = []
     _mock_happy_path(monkeypatch)
     monkeypatch.setattr(
@@ -64,6 +69,7 @@ def test_diff_passes_both_refs_when_given(monkeypatch):
 
 
 def test_diff_no_schematic_reports_message(monkeypatch):
+    """Tests if no schematic file found results in a No schematics file message."""
     monkeypatch.setattr(cli, "verify_dependencies", lambda *a, **k: True)
     monkeypatch.setattr(cli, "find_sch_file", lambda *a, **k: None)
     monkeypatch.setattr(cli, "cleanup_temp_data", lambda: None)
@@ -72,6 +78,7 @@ def test_diff_no_schematic_reports_message(monkeypatch):
 
 
 def test_diff_always_cleans_up_temp_data(monkeypatch):
+    """Tests if the diff always cleans up the generated temporal data."""
     calls = {"n": 0}
     monkeypatch.setattr(cli, "verify_dependencies", lambda *a, **k: True)
     monkeypatch.setattr(cli, "find_sch_file", lambda *a, **k: None)
@@ -83,12 +90,13 @@ def test_diff_always_cleans_up_temp_data(monkeypatch):
 
 
 def test_no_args_shows_help():
-    # When given no command, the app shows help rather than erroring
+    """Tests when given no command, the app shows help rather than erroring."""
     result = runner.invoke(cli.app, [])
     assert "kigit" in result.output
 
 
 def test_diff_no_schematic_exits_nonzero(monkeypatch):
+    """Tests if with not schematic file it exits in a non zero code."""
     monkeypatch.setattr(cli, "verify_dependencies", lambda *a, **k: True)
     monkeypatch.setattr(cli, "find_sch_file", lambda *a, **k: None)
     monkeypatch.setattr(cli, "cleanup_temp_data", lambda: None)

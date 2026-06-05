@@ -12,11 +12,13 @@ from kigit import extractor
 
 
 def test_missing_schematic_raises_file_not_found(tmp_path):
+    """Tests if a missing schematic file raises a file not found error."""
     with pytest.raises(FileNotFoundError):
         extractor.export_netlist(tmp_path / "does_not_exist.kicad_sch")
 
 
 def test_export_returns_netlist_xml(tmp_path, monkeypatch):
+    """Tests if the export xml returns a netlist xml."""
     monkeypatch.chdir(tmp_path)
     sch = tmp_path / "board.kicad_sch"
     sch.write_text("(kicad_sch)")
@@ -32,6 +34,7 @@ def test_export_returns_netlist_xml(tmp_path, monkeypatch):
 
 
 def test_kicad_cli_failure_is_wrapped_with_stderr(tmp_path, monkeypatch):
+    """Tests if a failure in the KiCad cli is shown with the standard error."""
     monkeypatch.chdir(tmp_path)
     sch = tmp_path / "board.kicad_sch"
     sch.write_text("(kicad_sch)")
@@ -45,6 +48,7 @@ def test_kicad_cli_failure_is_wrapped_with_stderr(tmp_path, monkeypatch):
 
 
 def test_export_invokes_kicad_cli_netlist_export(tmp_path, monkeypatch):
+    """Tests if the export triggers the KiCad cli netlist export."""
     monkeypatch.chdir(tmp_path)
     sch = tmp_path / "board.kicad_sch"
     sch.write_text("(kicad_sch)")

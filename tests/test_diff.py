@@ -24,6 +24,7 @@ from strategies import (
 
 @given(netlists())
 def test_diff_with_itself_is_empty(netlist):
+    """Tests if diffing the same file will result in an empty diff."""
     result = diff_netlists(netlist, netlist)
     assert not result.added
     assert not result.removed
@@ -32,7 +33,7 @@ def test_diff_with_itself_is_empty(netlist):
 
 @given(netlists(), netlists())
 def test_diff_categories_have_disjoint_names(old, new):
-    # A net name cannot be added, removed and changed at the same time
+    """Tests if a net name cannot be added, removed and changed at the same time"""
     result = diff_netlists(old, new)
     added = net_names(result.added)
     removed = net_names(result.removed)
@@ -44,6 +45,7 @@ def test_diff_categories_have_disjoint_names(old, new):
 
 @given(netlists(), netlists())
 def test_diff_is_antisymmetric(old, new):
+    """Tests if the diff is antisymmetric. The old new diff should have the same things in added as the new old diff in removed."""
     forward = diff_netlists(old, new)
     backward = diff_netlists(new, old)
     assert forward.added == backward.removed
@@ -53,7 +55,7 @@ def test_diff_is_antisymmetric(old, new):
 
 @given(netlists(), netlists())
 def test_added_and_removed_respect_membership(old, new):
-    # Every added net exists only in `new`, every removed net only in `old`
+    """Tests if every added net exists only in `new`, every removed net only in `old`"""
     result = diff_netlists(old, new)
     old_names = {n.name for n in old.nets}
     new_names = {n.name for n in new.nets}
@@ -65,6 +67,7 @@ def test_added_and_removed_respect_membership(old, new):
 
 @given(netlists(with_unconnected=True), netlists(with_unconnected=True))
 def test_unconnected_nets_are_never_reported(old, new):
+    """Tests if not connected nets are never reported."""
     result = diff_netlists(old, new)
     reported = (
         net_names(result.added)
@@ -76,12 +79,13 @@ def test_unconnected_nets_are_never_reported(old, new):
 
 
 def _fresh_name(existing):
-    # A net name that is guaranteed not to be in `existing`
+    """Tests if a net name is guaranteed not to be in `existing`."""
     return next(n for n in (f"FRESH{i}" for i in range(10_000)) if n not in existing)
 
 
 @given(netlists(), single_nets)
 def test_adding_a_net_is_reported_as_added(base, template):
+    """Tests if an added net is reported as an added net."""
     extra = Net(
         code="999",
         name=_fresh_name({n.name for n in base.nets}),
@@ -98,6 +102,7 @@ def test_adding_a_net_is_reported_as_added(base, template):
 
 @given(netlists())
 def test_removing_a_net_is_reported_as_removed(base):
+    """Tests if a removed net is reported as a removed net."""
     assume(len(base.nets) > 0)
     victim = base.nets[0]
     new = Netlist(nets=base.nets[1:])
@@ -110,6 +115,7 @@ def test_removing_a_net_is_reported_as_removed(base):
 
 @given(netlists())
 def test_changing_net_class_is_reported_as_changed(base):
+    """Tests if a changed net is reported as a changed net."""
     assume(len(base.nets) > 0)
     victim = base.nets[0]
     modified = Net(
@@ -127,6 +133,7 @@ def test_changing_net_class_is_reported_as_changed(base):
 
 @given(netlists(), nodes)
 def test_changing_nodes_is_reported_as_changed(base, extra_node):
+    """Tests if a changed node is reported as a changed node."""
     assume(len(base.nets) > 0)
     victim = base.nets[0]
     modified = Net(
@@ -144,6 +151,7 @@ def test_changing_nodes_is_reported_as_changed(base, extra_node):
 
 @given(netlists())
 def test_rename_is_reported(base):
+    """Tests if a rename is reported as a rename."""
     assume(len(base.nets) > 0)
     victim = base.nets[0]
     assume(len(victim.nodes) > 0)
@@ -163,6 +171,7 @@ def test_rename_is_reported(base):
 
 @given(netlists())
 def test_code_only_change_is_not_reported(base):
+    """Tests if a change only in the code of a Net is not reported."""
     assume(len(base.nets) > 0)
     victim = base.nets[0]
     recoded = Net(
@@ -180,6 +189,7 @@ def test_code_only_change_is_not_reported(base):
 
 @given(netlists())
 def test_code_renumbering_produces_empty_diff(base):
+    """Tests if a renumbered code of a Net results in an empty diff."""
     renumbered = Netlist(
         nets=tuple(
             Net(
@@ -199,11 +209,13 @@ def test_code_renumbering_produces_empty_diff(base):
 
 @given(single_nets)
 def test_get_net_changes_identity_is_none(net):
+    """Tests if a identical net returns None."""
     assert get_net_changes(net, net) is None
 
 
 @given(single_nets, single_nets)
 def test_get_net_changes_reports_only_known_fields(old, new):
+    """Tests if get_net_changes only reports known fields (name, net_class, nodes)."""
     changes = get_net_changes(old, new)
     if old == new:
         assert changes is None
@@ -213,6 +225,7 @@ def test_get_net_changes_reports_only_known_fields(old, new):
 
 
 def test_get_net_changes_detects_renamed_field():
+    """Tests if get_net_changes detects a renamed field."""
     old = Net(code="1", name="OLD", net_class="Default", nodes=())
     new = Net(code="1", name="NEW", net_class="Default", nodes=())
     changes = get_net_changes(old, new)
@@ -221,6 +234,7 @@ def test_get_net_changes_detects_renamed_field():
 
 
 def test_get_net_changes_ignores_code_only_difference():
+    """Tests if get_net_changes ignores the difference if it is only in the code of a Net."""
     old = Net(code="1", name="N", net_class="Default", nodes=())
     new = Net(code="7", name="N", net_class="Default", nodes=())
     assert get_net_changes(old, new) is None
@@ -228,18 +242,21 @@ def test_get_net_changes_ignores_code_only_difference():
 
 @given(node_tuples)
 def test_compare_node_lists_identity_is_empty(node_list):
+    """Tests if compare_node_lists with a indentical list will result in an empty result."""
     result = compare_node_lists(node_list, node_list)
     assert result == {"added": [], "removed": [], "changed": []}
 
 
 @given(node_tuples, node_tuples)
 def test_compare_node_lists_always_has_three_keys(old, new):
+    """Tests if compare_node_lists has always the three keys of added, removed and changed."""
     result = compare_node_lists(old, new)
     assert set(result) == {"added", "removed", "changed"}
 
 
 @given(node_tuples, node_tuples)
 def test_compare_node_lists_categories_are_disjoint(old, new):
+    """Tests if compare_node_lists has never the same element in added, removed and changed."""
     result = compare_node_lists(old, new)
 
     def identity(node):
@@ -255,6 +272,7 @@ def test_compare_node_lists_categories_are_disjoint(old, new):
 
 @given(node_tuples, nodes)
 def test_compare_node_lists_detects_added_node(old, extra):
+    """Tests if compare_node_lists detects if a node was added."""
     assume((extra.ref, extra.pin) not in {(n.ref, n.pin) for n in old})
     result = compare_node_lists(old, old + (extra,))
     assert extra in result["added"]
