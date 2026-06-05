@@ -9,18 +9,21 @@ from kigit.parser import Net, Node
 
 @dataclass(frozen=True)
 class NetRename:
+    """Lists the old and new name of a Net."""
     old: Net
     new: Net
 
 
 @dataclass(frozen=True)
 class NetDiff:
+    """Lists the old and new version of a Net"""
     new: Net
     old: Net
 
 
 @dataclass(frozen=True)
 class NetlistDiff:
+    """Lists added, removed, changed and renamed parts of the NetList."""
     added: frozenset[Net]
     removed: frozenset[Net]
     changed: frozenset[NetDiff]
@@ -28,6 +31,8 @@ class NetlistDiff:
 
 
 def _match_renames(removed, added):
+    """Matches the renames to the changes tracked in removed and added."""
+    # Sets a candidate if an element is in removed and added.
     candidates = [
         (r, a)
         for r in removed
@@ -37,7 +42,9 @@ def _match_renames(removed, added):
 
     candidates.sort(key=lambda pair: (pair[0].name, pair[1].name))
 
+    # sets used old and new  sets, aswell as the list of renames.
     used_old, used_new, renames = set(), set(), []
+    # looks if a candidate is already in used, if not adds a NetRename to the list of renames and sets the old and new to the used.
     for r, a in candidates:
         if r.name in used_old or a.name in used_new:
             continue
@@ -45,6 +52,7 @@ def _match_renames(removed, added):
         used_old.add(r.name)
         used_new.add(a.name)
 
+    # returns the renames and the leftover of removed and added.
     leftover_removed = frozenset(r for r in removed if r.name not in used_old)
     leftover_added = frozenset(a for a in added if a.name not in used_new)
     return frozenset(renames), leftover_removed, leftover_added
@@ -54,6 +62,7 @@ def diff_netlists(old, new):
     old_nets = {n.name: n for n in old.nets if not _is_unconnected(n)}
     new_nets = {n.name: n for n in new.nets if not _is_unconnected(n)}
 
+    # Sort the changes to added and removed renamed and changed.
     added = frozenset(new_nets[name] for name in new_nets.keys() - old_nets.keys())
     removed = frozenset(old_nets[name] for name in old_nets.keys() - new_nets.keys())
 
@@ -64,15 +73,18 @@ def diff_netlists(old, new):
         for name in old_nets.keys() & new_nets.keys()
         if get_net_changes(old_nets[name], new_nets[name])  # truthy = real change
     )
-
+    
+    # returns a NetListDiff of all the changes.
     return NetlistDiff(added=added, removed=removed, changed=changed, renamed=renamed)
 
 
 def _is_unconnected(net):
+    """Looks if a net is not connected."""
     return net.name.startswith("unconnected-")
 
 
 def get_net_changes(old: Net, new: Net) -> dict | None:
+    """Returns if a net changed name, class or nodes."""
     if old == new:
         return None
 
@@ -93,6 +105,7 @@ def get_net_changes(old: Net, new: Net) -> dict | None:
 def compare_node_lists(
     old_nodes: tuple[Node, ...], new_nodes: tuple[Node, ...]
 ) -> dict:
+    """Compares node tuples and returns a dictonary with added, removed and changed."""
 
     # Assuming n.ref, n.pin can uniquely identify a node.
     # TODO: Might change later if criteria isn't enough

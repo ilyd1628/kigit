@@ -13,6 +13,7 @@ KICAD_CLI = "kicad-cli"
 def export_netlist(sch_path: Path) -> str:
     """Runs `kicad-cli sch export netlist --format kicadxml` and returns the unparsed xml as str."""
 
+    # if no schematic(sch) file is found it raises an error.
     if not sch_path.is_file():
         raise FileNotFoundError(sch_path)
 
@@ -20,6 +21,7 @@ def export_netlist(sch_path: Path) -> str:
     ouput_path.parent.mkdir(parents=True, exist_ok=True)
 
     try:
+        # tries to output the xml of the sch file via KiCad cli.
         subprocess.run(
             [
                 "kicad-cli",
@@ -40,6 +42,7 @@ def export_netlist(sch_path: Path) -> str:
 
         with open(ouput_path) as file:
             return file.read()
+    # if something got returned which was not what called for.
     except subprocess.CalledProcessError as e:
         raise RuntimeError(
             f"Got an invalid response when calling kicad-cli:\n Error:\n {e.stderr}"
