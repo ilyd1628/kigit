@@ -61,6 +61,7 @@ def _match_renames(removed, added):
 
 
 def diff_netlists(old, new):
+    """Returns the netlist of differences of old and new nets."""
     old_nets = {n.name: n for n in old.nets if not _is_unconnected(n)}
     new_nets = {n.name: n for n in new.nets if not _is_unconnected(n)}
 
@@ -82,6 +83,7 @@ def diff_netlists(old, new):
         impact_tags = tuple(classify_change_impact(old_net, new_net, changes))
         changed.add(NetDiff(old=old_net, new=new_net, impact_tags=impact_tags))
 
+    # returns a NetListDiff of all the changes.
     return NetlistDiff(
         added=added, removed=removed, changed=frozenset(changed), renamed=renamed
     )

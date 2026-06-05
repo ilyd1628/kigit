@@ -138,6 +138,7 @@ def generate_changed_section(changed_diffs: frozenset[NetDiff]) -> str:
 
     lines = [typer.style("Changed Nets:", fg=typer.colors.YELLOW, bold=True)]
 
+    # traverses through the changed diffs and looks for changed nets, if found, they get appended to lines.
     for net_diff in sorted(changed_diffs, key=lambda nd: nd.old.name):
         old_net = net_diff.old
         new_net = net_diff.new
@@ -165,6 +166,7 @@ def generate_changed_section(changed_diffs: frozenset[NetDiff]) -> str:
                 )
             )
 
+        # if nodes changed, they get formatted added aswell.
         for field_name, change_info in changes.items():
             if field_name == "nodes":
                 lines.append(generate_node_changes(change_info))
