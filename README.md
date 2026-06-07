@@ -12,7 +12,7 @@ re-ordering, and tool-generated metadata, so it tells you *that* a file changed 
 *what* meaningfully changed. `kigit` cuts through that noise and reports the change in
 electrical terms instead: which nets were added, removed, renamed, or rewired.
 
-> **Status: early preview (0.0.2).** This is an early public release. It focuses on the
+> **Status: early preview (0.0.3).** This is an early public release. It focuses on the
 > schematic netlist and intentionally does a small thing well. Interfaces and output may
 > change in future versions. Bug reports and feedback are very welcome.
 
@@ -39,7 +39,7 @@ Purely cosmetic differences and unconnected (`unconnected-*`) nets are filtered 
 
 ### Not in scope yet
 
-To set expectations for 0.0.2, the following are **not** analyzed yet and are planned for
+To set expectations for 0.0.3, the following are **not** analyzed yet and are planned for
 later releases:
 
 - component **value** changes (e.g. a resistor going from 10k to 4.7k),
@@ -122,7 +122,7 @@ Behavior of the default invocation: with no `-c2`, `kigit diff` compares the fir
 reference (default `HEAD`) against the current schematic on disk — i.e. "what have I
 changed since my last commit?".
 
-**Input validation (new in 0.0.2).** `kigit diff` checks its arguments before any schematic
+**Input validation (new in 0.0.3).** `kigit diff` checks its arguments before any schematic
 is exported or compared, so mistakes fail fast with a clear message instead of a confusing
 downstream error:
 
