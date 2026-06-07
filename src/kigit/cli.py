@@ -18,6 +18,12 @@ from kigit.health_checker import verify_dependencies
 from kigit.logger import configure_logger, get_logger
 from kigit.constants import STATUS_MESSAGES, LOG_DIR, SCHEMATICS_FILE_EXTENSION
 from kigit.message_printer import print_message
+from kigit.argument_validators import (
+    commit_ref_callback,
+    search_directory_callback,
+    search_depth_callback,
+    commit_2_ref_callback,
+)
 import importlib.metadata
 import sys
 
@@ -68,7 +74,10 @@ def diff(
     c1_ref: Annotated[
         str,
         typer.Option(
-            "--c1-ref", "-c1", help="Hash of reference commit for comparison."
+            "--c1-ref",
+            "-c1",
+            callback=commit_ref_callback,
+            help="Hash of reference commit for comparison.",
         ),
     ] = "HEAD",
     c2_ref: Annotated[
@@ -76,6 +85,7 @@ def diff(
         typer.Option(
             "--c2-ref",
             "-c2",
+            callback=commit_2_ref_callback,
             help="Hash of reference commit for comparison with the first reference commit.",
         ),
     ] = None,
@@ -84,13 +94,17 @@ def diff(
         typer.Option(
             "--search-depth",
             "-p",
+            callback=search_depth_callback,
             help="Search depth when looking up the schematics file.",
         ),
     ] = 2,
     search_directory: Annotated[
         Path,
         typer.Option(
-            "--search-directory", "-d", help="Root path for schematics file lookup."
+            "--search-directory",
+            "-d",
+            callback=search_directory_callback,
+            help="Root path for schematics file lookup.",
         ),
     ] = Path("."),
     verbose: Annotated[
@@ -106,7 +120,7 @@ def diff(
     """
 
     try:
-        #Looks if the schematic file is on given path.
+        # Looks if the schematic file is on given path.
         result = verify_dependencies()
 
         if not result:
@@ -142,10 +156,13 @@ def diff(
         netlist_diff = diff_netlists(c1_netlist, c2_netlist)
 
         print_message(generate_output(netlist_diff, verbose), type="Override")
-        
+
     # error messages
     except typer.Exit as e:
         sys.exit(e.exit_code)
+    except typer.BadParameter as e:
+        logger.exception(x)
+        print_message(e.message, type="Error")
     except Exception as x:
         logger.exception(x)
         print_message(
