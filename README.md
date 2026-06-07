@@ -12,7 +12,7 @@ re-ordering, and tool-generated metadata, so it tells you *that* a file changed 
 *what* meaningfully changed. `kigit` cuts through that noise and reports the change in
 electrical terms instead: which nets were added, removed, renamed, or rewired.
 
-> **Status: early preview (0.0.1).** This is the first public release. It focuses on the
+> **Status: early preview (0.0.2).** This is an early public release. It focuses on the
 > schematic netlist and intentionally does a small thing well. Interfaces and output may
 > change in future versions. Bug reports and feedback are very welcome.
 
@@ -39,7 +39,7 @@ Purely cosmetic differences and unconnected (`unconnected-*`) nets are filtered 
 
 ### Not in scope yet
 
-To set expectations for 0.0.1, the following are **not** analyzed yet and are planned for
+To set expectations for 0.0.2, the following are **not** analyzed yet and are planned for
 later releases:
 
 - component **value** changes (e.g. a resistor going from 10k to 4.7k),
@@ -113,15 +113,24 @@ formatting, ordering, and tool-generated metadata.
 
 | Option | Alias | Default | Description |
 | --- | --- | --- | --- |
-| `--c1-ref` | `-c1` | `HEAD` | Git reference (commit, branch, or tag) used as the **first** state for comparison. |
-| `--c2-ref` | `-c2` | *none* | Git reference used as the **second** state. When omitted, the first ref is compared against the **working-directory** schematic. |
-| `--search-depth` | `-p` | `2` | How many directory levels to descend when locating the schematic file. |
-| `--search-directory` | `-d` | `.` | Root directory for the schematic file lookup. |
-| `--verbose` | `-v` | `false` | Show a detailed, per-net and per-node breakdown instead of a brief count summary. |
+| `--c1-ref` | `-c1` | `HEAD` | Git reference (commit, branch, or tag) used as the **first** state for comparison. Validated up front: must resolve in the repository. |
+| `--c2-ref` | `-c2` | *none* | Git reference used as the **second** state. When omitted, the first ref is compared against the **working-directory** schematic. When given, it must resolve in the repository. |
+| `--search-depth` | `-p` | `2` | How many directory levels to descend when locating the schematic file. Must be a non-negative integer. |
+| `--search-directory` | `-d` | `.` | Root directory for the schematic file lookup. Must be a path tracked in the repository. || `--verbose` | `-v` | `false` | Show a detailed, per-net and per-node breakdown instead of a brief count summary. |
 
 Behavior of the default invocation: with no `-c2`, `kigit diff` compares the first
 reference (default `HEAD`) against the current schematic on disk — i.e. "what have I
 changed since my last commit?".
+
+**Input validation (new in 0.0.2).** `kigit diff` checks its arguments before any schematic
+is exported or compared, so mistakes fail fast with a clear message instead of a confusing
+downstream error:
+
+- a `-c1` / `-c2` reference that does not resolve in the repository is rejected with
+  *"Commit <ref> doesn't exist in this repository."*;
+- a `-d` search directory that is not tracked in the repository is rejected with
+  *"Path <dir> doesn't exist in this repository."*;
+- a negative `-p` search depth is rejected as an invalid depth.
 
 ### `kigit check-health`
 
@@ -170,6 +179,9 @@ No semantically meaningful changes to show.
 
 ## How it works
 
+Before the steps below, `kigit diff` validates its arguments (commit refs, search path,
+search depth) and stops early with a clear message if any are invalid.
+
 1. **Locate** — find the project's `.kicad_pro` and the matching `.kicad_sch` within the
    configured search directory and depth.
 2. **Retrieve** — for each requested Git reference, extract that version of the schematic
@@ -213,7 +225,7 @@ and [Hypothesis](https://hypothesis.readthedocs.io/) for testing, and
 
 ## Acknowledgements
 
-`kigit` is developed as a Software Engineering course project for and with help from 
+`kigit` is developed as a Software Engineering course project for and with help from
 Auto-Intern GmbH, whose hardware team uses KiCad and Git for industrial monitoring
 systems. The goal is to help engineers make better commit decisions and to keep project
 history readable, with the intention of maintaining it as an open-source tool for the
