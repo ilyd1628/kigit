@@ -64,6 +64,9 @@ def test_diff_passes_both_refs_when_given(monkeypatch):
         "get_reference_file",
         lambda ref, path: refs.append(ref) or Path("r.kicad_sch"),
     )
+    monkeypatch.setattr(
+        "kigit.argument_validators.commit_exists_in_repo", lambda *a, **k: True
+    )
     runner.invoke(cli.app, ["diff", "-c1", "main", "-c2", "feature"])
     assert refs == ["main", "feature"]
 

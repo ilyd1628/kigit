@@ -18,7 +18,7 @@ def format_pin_function(pin_function: Optional[str]) -> str:
     # if no pin_function is existing it returns with an empty string.
     if not pin_function:
         return ""
-    
+
     # Otherwise it looks if "_" is in the pin function.
     # If yes, it splits the pin function at the point and writes everything without the last segment splitted at "_" as pin function.
     # Else it uses the normal pin function.
@@ -46,13 +46,13 @@ def generate_net_section(nets: frozenset[Net], section_type: str) -> str:
     # If no nets are given, it returns an empty string.
     if not nets:
         return ""
-    
+
     # Else it maps a color to added (green) and removed (red) elements.
     color_map = {
         "added": typer.colors.GREEN,
         "removed": typer.colors.RED,
     }
-    
+
     # If no right section type is given, the text appears white.
     color = color_map.get(section_type, typer.colors.WHITE)
 
@@ -75,8 +75,8 @@ def format_node_change(node_info: dict) -> str:
     """Format a single changed node."""
     old, new = node_info["old"], node_info["new"]
     changes = []
-    
-    #looks what of the node exactly changed and appends the changes to the list of changes.
+
+    # looks what of the node exactly changed and appends the changes to the list of changes.
     if old.ref != new.ref:
         changes.append(f"ref {old.ref} → {new.ref}")
     if old.pin != new.pin:
@@ -104,7 +104,7 @@ def generate_node_changes(node_changes: dict) -> str:
                     fg=typer.colors.GREEN,
                 )
             )
-            
+
     # If the changes in the node has something changed it appends the formatted nodes to the lines list.
     if node_changes.get("changed"):
         lines.append("\t\tChanged nodes:")
@@ -126,7 +126,7 @@ def generate_node_changes(node_changes: dict) -> str:
                 )
             )
 
-    #returns the formatted changes.
+    # returns the formatted changes.
     return "\n".join(lines)
 
 
@@ -175,7 +175,7 @@ def generate_changed_section(changed_diffs: frozenset[NetDiff]) -> str:
                     f"\t\t* {field_name}: {change_info['old']} → {change_info['new']}"
                 )
 
-    #returns formatted the changed nets.
+    # returns formatted the changed nets.
     body = "\n".join(lines) + "\n"
 
     return body + "\n" + SECTION_SEPARATOR + "\n"
@@ -201,7 +201,7 @@ def generate_renamed_section(net_renames: frozenset[NetRename]) -> str:
             )
         )
 
-    #returns renamed nets.
+    # returns renamed nets.
     body = "\n".join(lines) + "\n"
     return body + "\n" + SECTION_SEPARATOR + "\n"
 
@@ -272,5 +272,5 @@ def _generate_brief_output(netlist_diff: NetlistDiff) -> str:
                 bold=True,
             )
         )
-        #returns formatted counted element of added,removed,changed and renamed, else a status message of no changes.
+        # returns formatted counted element of added,removed,changed and renamed, else a status message of no changes.
     return "\n".join(lines) if lines else STATUS_MESSAGES["NO_CHANGES_TO_SHOW_MESSAGE"]

@@ -161,10 +161,10 @@ def diff(
     except typer.Exit as e:
         sys.exit(e.exit_code)
     except typer.BadParameter as e:
-        logger.exception(x)
+        logger.exception(e)
         print_message(e.message, type="Error")
-    except Exception as x:
-        logger.exception(x)
+    except Exception as e:
+        logger.exception(e)
         print_message(
             formatted_message=STATUS_MESSAGES["GENERAL_EXCEPTION_MESSAGE"].format(
                 log_dir=LOG_DIR
