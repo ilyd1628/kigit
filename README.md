@@ -2,6 +2,16 @@
 
 **KiCad-aware `git diff` and `git status` for your schematics.**
 
+## Acknowledgements
+
+`kigit` is developed as a Software Engineering course project for and with help from
+Auto-Intern GmbH, whose hardware team uses KiCad and Git for industrial monitoring
+systems. The goal is to help engineers make better commit decisions and to keep project
+history readable, with the intention of maintaining it as an open-source tool for the
+wider KiCad community. This tool is being developed by group 1 of this course.
+
+---
+
 [![PyPI version](https://img.shields.io/pypi/v/kigit.svg)](https://pypi.org/project/kigit/)
 [![Python versions](https://img.shields.io/pypi/pyversions/kigit.svg)](https://pypi.org/project/kigit/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://opensource.org/licenses/MIT)
@@ -12,7 +22,7 @@ re-ordering, and tool-generated metadata, so it tells you *that* a file changed 
 *what* meaningfully changed. `kigit` cuts through that noise and reports the change in
 electrical terms instead: which nets were added, removed, renamed, or rewired.
 
-> **Status: early preview (0.0.3).** This is an early public release. It focuses on the
+> **Status: early preview (0.0.4).** This is an early public release. It focuses on the
 > schematic netlist and intentionally does a small thing well. Interfaces and output may
 > change in future versions. Bug reports and feedback are very welcome.
 
@@ -39,7 +49,7 @@ Purely cosmetic differences and unconnected (`unconnected-*`) nets are filtered 
 
 ### Not in scope yet
 
-To set expectations for 0.0.3, the following are **not** analyzed yet and are planned for
+To set expectations for 0.0.4, the following are **not** analyzed yet and are planned for
 later releases:
 
 - component **value** changes (e.g. a resistor going from 10k to 4.7k),
@@ -122,7 +132,7 @@ Behavior of the default invocation: with no `-c2`, `kigit diff` compares the fir
 reference (default `HEAD`) against the current schematic on disk — i.e. "what have I
 changed since my last commit?".
 
-**Input validation (new in 0.0.3).** `kigit diff` checks its arguments before any schematic
+**Input validation (new in 0.0.4).** `kigit diff` checks its arguments before any schematic
 is exported or compared, so mistakes fail fast with a clear message instead of a confusing
 downstream error:
 
@@ -220,13 +230,3 @@ and [Hypothesis](https://hypothesis.readthedocs.io/) for testing, and
 ## License
 
 `kigit` is released under the [MIT License](LICENSE).
-
----
-
-## Acknowledgements
-
-`kigit` is developed as a Software Engineering course project for and with help from
-Auto-Intern GmbH, whose hardware team uses KiCad and Git for industrial monitoring
-systems. The goal is to help engineers make better commit decisions and to keep project
-history readable, with the intention of maintaining it as an open-source tool for the
-wider KiCad community.
