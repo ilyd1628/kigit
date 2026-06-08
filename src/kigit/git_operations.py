@@ -12,9 +12,14 @@ def get_reference_file(ref: str, file_path: Path) -> Path:
     """Extracts a file from the git reference and stores it locally."""
     out_file_path = Path(SUBDIR_FOR_DIFFS) / REF_SCH_FILENAME
 
+    p = Path(file_path)
+    git_file_path = p.as_posix()
+    if not p.is_absolute() and not git_file_path.startswith("../"):
+        git_file_path = f"./{git_file_path}"
+
     try:
         result = subprocess.run(
-            ["git", "show", f"{ref}:{Path(file_path).as_posix()}"],
+            ["git", "show", f"{ref}:{git_file_path}"],
             text=True,
             check=True,
             capture_output=True,

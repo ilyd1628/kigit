@@ -39,7 +39,7 @@ def test_builds_git_show_ref_colon_path(tmp_path, monkeypatch):
     monkeypatch.setattr(git_operations.subprocess, "run", fake_run)
     git_operations.get_reference_file("abc123", Path("hw/board.kicad_sch"))
     assert captured["cmd"][:2] == ["git", "show"]
-    assert captured["cmd"][2] == "abc123:hw/board.kicad_sch"
+    assert captured["cmd"][2] == "abc123:./hw/board.kicad_sch"
 
 
 def test_failure_is_wrapped_with_ref_and_stderr(tmp_path, monkeypatch):
