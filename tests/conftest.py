@@ -9,5 +9,6 @@ settings.register_profile(
     "kigit",
     deadline=None,
     suppress_health_check=[HealthCheck.too_slow],
+    max_examples=200,
 )
 settings.load_profile("kigit")
