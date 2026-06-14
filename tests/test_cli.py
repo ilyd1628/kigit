@@ -4,26 +4,43 @@
 # See the LICENSE file in the project root for full license information.
 
 from pathlib import Path
+from tkinter.constants import N
 
 from typer.testing import CliRunner
 
 import kigit.cli as cli
+from kigit.argument_validators import commit_ref_callback
+from kigit.diff import diff_netlists
+from kigit.extractor import export_netlist
+from kigit.file_ops import cleanup_temp_data, find_project_files
+from kigit.git_operations import commit_exists_in_repo, get_reference_file
+from kigit.health_checker import verify_dependencies
+from kigit.output_generator import generate_output
+from kigit.parser import parse_netlist_from_xml
 
 runner = CliRunner()
 
 
 def _mock_happy_path(monkeypatch, output="DIFF-OUTPUT"):
     """Mocks the happy path."""
-    monkeypatch.setattr(cli, "verify_dependencies", lambda *a, **k: True)
-    monkeypatch.setattr(cli, "find_sch_file", lambda *a, **k: Path("board.kicad_sch"))
+    monkeypatch.setattr(cli, verify_dependencies.__name__, lambda *a, **k: True)
     monkeypatch.setattr(
-        cli, "get_reference_file", lambda ref, path: Path("ref.kicad_sch")
+        cli,
+        find_project_files.__name__,
+        lambda *a, **k: {
+            "PRO": Path("board.kicad_pro"),
+            "SCH": Path("board.kicad_sch"),
+            "PCB": Path("board.kicad_pcb"),
+        },
     )
-    monkeypatch.setattr(cli, "export_netlist", lambda path: "<export/>")
-    monkeypatch.setattr(cli, "parse_netlist_from_xml", lambda xml: object())
-    monkeypatch.setattr(cli, "diff_netlists", lambda a, b: object())
-    monkeypatch.setattr(cli, "generate_output", lambda diff, verbose: output)
-    monkeypatch.setattr(cli, "cleanup_temp_data", lambda: None)
+    monkeypatch.setattr(
+        cli, get_reference_file.__name__, lambda ref, path: Path("ref.kicad_sch")
+    )
+    monkeypatch.setattr(cli, export_netlist.__name__, lambda path: "<export/>")
+    monkeypatch.setattr(cli, parse_netlist_from_xml.__name__, lambda xml: object())
+    monkeypatch.setattr(cli, diff_netlists.__name__, lambda a, b: object())
+    monkeypatch.setattr(cli, generate_output.__name__, lambda diff, verbose: output)
+    monkeypatch.setattr(cli, cleanup_temp_data.__name__, lambda: None)
 
 
 def test_version_prints_package_version(monkeypatch):
@@ -39,7 +56,7 @@ def test_check_health_runs_non_silent(monkeypatch):
     seen = {}
     monkeypatch.setattr(
         cli,
-        "verify_dependencies",
+        verify_dependencies.__name__,
         lambda silent=True: seen.update(silent=silent) or True,
     )
     result = runner.invoke(cli.app, ["check-health"])
@@ -61,11 +78,12 @@ def test_diff_passes_both_refs_when_given(monkeypatch):
     _mock_happy_path(monkeypatch)
     monkeypatch.setattr(
         cli,
-        "get_reference_file",
+        get_reference_file.__name__,
         lambda ref, path: refs.append(ref) or Path("r.kicad_sch"),
     )
     monkeypatch.setattr(
-        "kigit.argument_validators.commit_exists_in_repo", lambda *a, **k: True
+        f"{commit_ref_callback.__module__}.{commit_exists_in_repo.__name__}",
+        lambda *a, **k: True,
     )
     runner.invoke(cli.app, ["diff", "-c1", "main", "-c2", "feature"])
     assert refs == ["main", "feature"]
@@ -73,9 +91,13 @@ def test_diff_passes_both_refs_when_given(monkeypatch):
 
 def test_diff_no_schematic_reports_message(monkeypatch):
     """Tests if no schematic file found results in a No schematics file message."""
-    monkeypatch.setattr(cli, "verify_dependencies", lambda *a, **k: True)
-    monkeypatch.setattr(cli, "find_sch_file", lambda *a, **k: None)
-    monkeypatch.setattr(cli, "cleanup_temp_data", lambda: None)
+    monkeypatch.setattr(cli, verify_dependencies.__name__, lambda *a, **k: True)
+    monkeypatch.setattr(
+        cli,
+        find_project_files.__name__,
+        lambda *a, **k: {"PRO": Path("board.kicad_pro"), "SCH": None, "PCB": None},
+    )
+    monkeypatch.setattr(cli, cleanup_temp_data.__name__, lambda: None)
     result = runner.invoke(cli.app, ["diff"])
     assert "No schematics file" in result.output
 
@@ -83,10 +105,10 @@ def test_diff_no_schematic_reports_message(monkeypatch):
 def test_diff_always_cleans_up_temp_data(monkeypatch):
     """Tests if the diff always cleans up the generated temporal data."""
     calls = {"n": 0}
-    monkeypatch.setattr(cli, "verify_dependencies", lambda *a, **k: True)
-    monkeypatch.setattr(cli, "find_sch_file", lambda *a, **k: None)
+    monkeypatch.setattr(cli, verify_dependencies.__name__, lambda *a, **k: True)
+    monkeypatch.setattr(cli, find_project_files.__name__, lambda *a, **k: None)
     monkeypatch.setattr(
-        cli, "cleanup_temp_data", lambda: calls.update(n=calls["n"] + 1)
+        cli, cleanup_temp_data.__name__, lambda: calls.update(n=calls["n"] + 1)
     )
     runner.invoke(cli.app, ["diff"])
     assert calls["n"] == 1
@@ -100,8 +122,8 @@ def test_no_args_shows_help():
 
 def test_diff_no_schematic_exits_nonzero(monkeypatch):
     """Tests if with not schematic file it exits in a non zero code."""
-    monkeypatch.setattr(cli, "verify_dependencies", lambda *a, **k: True)
-    monkeypatch.setattr(cli, "find_sch_file", lambda *a, **k: None)
-    monkeypatch.setattr(cli, "cleanup_temp_data", lambda: None)
+    monkeypatch.setattr(cli, verify_dependencies.__name__, lambda *a, **k: True)
+    monkeypatch.setattr(cli, find_project_files.__name__, lambda *a, **k: None)
+    monkeypatch.setattr(cli, cleanup_temp_data.__name__, lambda: None)
     result = runner.invoke(cli.app, ["diff"])
     assert result.exit_code != 0
