@@ -3,29 +3,30 @@
 # Licensed under the MIT License.
 # See the LICENSE file in the project root for full license information.
 
-import typer
-from typing import Annotated
-from pathlib import Path
-from typer import rich_utils
-
-from kigit.extractor import export_netlist
-from kigit.parser import parse_netlist_from_xml
-from kigit.file_ops import find_sch_file, cleanup_temp_data
-from kigit.git_operations import get_reference_file
-from kigit.diff import diff_netlists
-from kigit.output_generator import generate_output
-from kigit.health_checker import verify_dependencies
-from kigit.logger import configure_logger, get_logger
-from kigit.constants import STATUS_MESSAGES, LOG_DIR, SCHEMATICS_FILE_EXTENSION
-from kigit.message_printer import print_message
-from kigit.argument_validators import (
-    commit_ref_callback,
-    search_directory_callback,
-    search_depth_callback,
-    commit_2_ref_callback,
-)
 import importlib.metadata
 import sys
+from pathlib import Path
+from typing import Annotated
+
+import typer
+from typer import rich_utils
+
+from kigit.argument_validators import (
+    commit_2_ref_callback,
+    commit_ref_callback,
+    search_depth_callback,
+    search_directory_callback,
+)
+from kigit.constants import LOG_DIR, STATUS_MESSAGES
+from kigit.diff import diff_netlists
+from kigit.extractor import export_netlist
+from kigit.file_ops import cleanup_temp_data, find_project_files
+from kigit.git_operations import get_reference_file
+from kigit.health_checker import verify_dependencies
+from kigit.logger import configure_logger, get_logger
+from kigit.message_printer import print_message
+from kigit.output_generator import generate_output
+from kigit.parser import parse_netlist_from_xml
 
 logger = get_logger()
 
@@ -37,9 +38,9 @@ app = typer.Typer(
     rich_markup_mode="rich",
     help="""
     Welcome to kigit :sparkles:
-    
+
     Use [bold bright_green]kigit[/bold bright_green] or [bold bright_green]kigit --help[/bold bright_green] for general help and [bold bright_green]kigit COMMAND --help[/bold bright_green] for help on a specific command.
-    
+
     :warning:  [yellow]Important:[/yellow] In order for this tool to work, committing an initial schematics file to the git repository is expected. An untracked schematics file won't work.
     """,
 )
@@ -126,9 +127,18 @@ def diff(
         if not result:
             raise typer.Exit(code=1)
 
-        schematics_file_path = find_sch_file(
-            search_directory, SCHEMATICS_FILE_EXTENSION, search_depth
-        )
+        project_files = find_project_files(search_directory, search_depth)
+
+        if project_files is None:
+            print_message(
+                formatted_message=STATUS_MESSAGES["PROJECT_NOT_FOUND"].format(
+                    search_directory=search_directory
+                ),
+                type="Error",
+            )
+            raise typer.Exit(code=1)
+
+        schematics_file_path = project_files.get("SCH")
 
         if schematics_file_path is None:
             print_message(
@@ -138,6 +148,7 @@ def diff(
                 type="Error",
             )
             raise typer.Exit(code=1)
+
         # builds and parses xml through the KiCad cli of the sch.
         c1_sch_path = get_reference_file(c1_ref, schematics_file_path)
         c1_netlist_xml = export_netlist(c1_sch_path)
