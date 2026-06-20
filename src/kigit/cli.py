@@ -18,15 +18,12 @@ from kigit.argument_validators import (
     search_directory_callback,
 )
 from kigit.constants import LOG_DIR, STATUS_MESSAGES
-from kigit.diff import diff_netlists
-from kigit.extractor import export_netlist
 from kigit.file_ops import cleanup_temp_data, find_project_files
-from kigit.git_operations import get_reference_file
+from kigit.file_processor import process_sch_file
 from kigit.health_checker import verify_dependencies
 from kigit.logger import configure_logger, get_logger
 from kigit.message_printer import print_message
 from kigit.output_generator import generate_output
-from kigit.parser import parse_netlist_from_xml
 
 logger = get_logger()
 
@@ -149,22 +146,7 @@ def diff(
             )
             raise typer.Exit(code=1)
 
-        # builds and parses xml through the KiCad cli of the sch.
-        c1_sch_path = get_reference_file(c1_ref, schematics_file_path)
-        c1_netlist_xml = export_netlist(c1_sch_path)
-        c1_netlist = parse_netlist_from_xml(c1_netlist_xml)
-
-        # if the second file is none it takes the other path, else it gets the reference.
-        if c2_ref is None:
-            c2_sch_path = schematics_file_path
-        else:
-            c2_sch_path = get_reference_file(c2_ref, schematics_file_path)
-
-        # builds and parses xml through the KiCad cli of the sch.
-        c2_netlist_xml = export_netlist(c2_sch_path)
-        c2_netlist = parse_netlist_from_xml(c2_netlist_xml)
-
-        netlist_diff = diff_netlists(c1_netlist, c2_netlist)
+        netlist_diff = process_sch_file(c1_ref, c2_ref, schematics_file_path)
 
         print_message(generate_output(netlist_diff, verbose), type="Override")
 
