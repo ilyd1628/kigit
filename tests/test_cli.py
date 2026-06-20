@@ -4,19 +4,17 @@
 # See the LICENSE file in the project root for full license information.
 
 from pathlib import Path
-from tkinter.constants import N
 
 from typer.testing import CliRunner
 
 import kigit.cli as cli
 from kigit.argument_validators import commit_ref_callback
-from kigit.diff import diff_netlists
-from kigit.extractor import export_netlist
+from kigit.diff import NetlistDiff
 from kigit.file_ops import cleanup_temp_data, find_project_files
-from kigit.git_operations import commit_exists_in_repo, get_reference_file
+from kigit.file_processor import process_sch_file
+from kigit.git_operations import commit_exists_in_repo
 from kigit.health_checker import verify_dependencies
 from kigit.output_generator import generate_output
-from kigit.parser import parse_netlist_from_xml
 
 runner = CliRunner()
 
@@ -33,12 +31,18 @@ def _mock_happy_path(monkeypatch, output="DIFF-OUTPUT"):
             "PCB": Path("board.kicad_pcb"),
         },
     )
+
     monkeypatch.setattr(
-        cli, get_reference_file.__name__, lambda ref, path: Path("ref.kicad_sch")
+        cli,
+        process_sch_file.__name__,
+        lambda a, b, c: NetlistDiff(
+            added=frozenset([]),
+            removed=frozenset([]),
+            changed=frozenset([]),
+            renamed=frozenset([]),
+        ),
     )
-    monkeypatch.setattr(cli, export_netlist.__name__, lambda path: "<export/>")
-    monkeypatch.setattr(cli, parse_netlist_from_xml.__name__, lambda xml: object())
-    monkeypatch.setattr(cli, diff_netlists.__name__, lambda a, b: object())
+
     monkeypatch.setattr(cli, generate_output.__name__, lambda diff, verbose: output)
     monkeypatch.setattr(cli, cleanup_temp_data.__name__, lambda: None)
 
@@ -76,11 +80,22 @@ def test_diff_passes_both_refs_when_given(monkeypatch):
     """Tests if the diff parses both references when given 2."""
     refs = []
     _mock_happy_path(monkeypatch)
+
     monkeypatch.setattr(
         cli,
-        get_reference_file.__name__,
-        lambda ref, path: refs.append(ref) or Path("r.kicad_sch"),
+        process_sch_file.__name__,
+        lambda a, b, c: (
+            refs.append(a)
+            or refs.append(b)
+            or NetlistDiff(
+                added=frozenset([]),
+                removed=frozenset([]),
+                changed=frozenset([]),
+                renamed=frozenset([]),
+            )
+        ),
     )
+
     monkeypatch.setattr(
         f"{commit_ref_callback.__module__}.{commit_exists_in_repo.__name__}",
         lambda *a, **k: True,
@@ -95,7 +110,12 @@ def test_diff_no_schematic_reports_message(monkeypatch):
     monkeypatch.setattr(
         cli,
         find_project_files.__name__,
-        lambda *a, **k: {"PRO": Path("board.kicad_pro"), "SCH": None, "PCB": None},
+        lambda a, b: {"PRO": Path("board.kicad_pro"), "SCH": None, "PCB": None},
+    )
+    monkeypatch.setattr(
+        cli,
+        process_sch_file.__name__,
+        lambda a, b, c: None,
     )
     monkeypatch.setattr(cli, cleanup_temp_data.__name__, lambda: None)
     result = runner.invoke(cli.app, ["diff"])
