@@ -128,9 +128,9 @@ def diff(
 
         if project_files is None:
             print_message(
-                formatted_message=STATUS_MESSAGES["PROJECT_NOT_FOUND"].format(
-                    search_directory=search_directory
-                ),
+                formatted_message=STATUS_MESSAGES[
+                    "NO_PROJECT_FILE_FOUND_MESSAGE"
+                ].format(search_directory=search_directory),
                 type="Error",
             )
             raise typer.Exit(code=1)
@@ -142,6 +142,17 @@ def diff(
                 formatted_message=STATUS_MESSAGES[
                     "NO_SCHEMATICS_FILE_FOUND_MESSAGE"
                 ].format(search_directory=search_directory),
+                type="Error",
+            )
+            raise typer.Exit(code=1)
+
+        pcb_file_path = project_files.get("PCB")
+
+        if pcb_file_path is None:
+            print_message(
+                formatted_message=STATUS_MESSAGES["NO_BOARD_FILE_FOUND_MESSAGE"].format(
+                    search_directory=search_directory
+                ),
                 type="Error",
             )
             raise typer.Exit(code=1)
