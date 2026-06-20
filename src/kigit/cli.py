@@ -146,17 +146,6 @@ def diff(
             )
             raise typer.Exit(code=1)
 
-        pcb_file_path = project_files.get("PCB")
-
-        if pcb_file_path is None:
-            print_message(
-                formatted_message=STATUS_MESSAGES["NO_BOARD_FILE_FOUND_MESSAGE"].format(
-                    search_directory=search_directory
-                ),
-                type="Error",
-            )
-            raise typer.Exit(code=1)
-
         netlist_diff = process_sch_file(c1_ref, c2_ref, schematics_file_path)
 
         print_message(generate_output(netlist_diff, verbose), type="Override")
