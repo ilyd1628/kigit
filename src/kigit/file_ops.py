@@ -7,15 +7,20 @@ from os import walk
 from os.path import join
 from pathlib import Path
 from shutil import rmtree
+
 from kigit.constants import (
-    PROJECT_FILE_EXTENSION,
-    SUBDIR_FOR_DIFFS,
-    NETLIST_TEMP_DIR,
     IGNORED_LOOKUP_PATHS,
+    NETLIST_TEMP_DIR,
+    PCB_FILE_EXTENSION,
+    PROJECT_FILE_EXTENSION,
+    SCHEMATICS_FILE_EXTENSION,
+    SUBDIR_FOR_DIFFS,
 )
 
 
-def _find_first_file(root_path: Path, extension: str, depth: int) -> Path | None:
+def _find_first_file(
+    root_path: Path, extension: str, depth: int, stem: str | None = None
+) -> Path | None:
     """Searches the current directory with the provided depth for the first file that matches the provided extension"""
 
     # if extension does not start with a "." it will be added prior to the extension.
@@ -34,44 +39,41 @@ def _find_first_file(root_path: Path, extension: str, depth: int) -> Path | None
         dirs[:] = [d for d in dirs if not should_ignore_path(current_dir / d)]
 
         # returns file that ends with searched extension.
-        for file in files:
-            if file.endswith(extension):
-                return Path(join(dirpath, file))
+        if stem is None:
+            for file in files:
+                if file.endswith(extension):
+                    return Path(join(dirpath, file))
+        else:
+            for file in files:
+                if file.endswith(extension) and Path(file).stem == stem:
+                    return Path(join(dirpath, file))
 
     return None
 
 
-def find_sch_file(root_path: Path, extension: str, depth: int) -> Path | None:
-    """Searches the current directory with the provided depth for the first file that matches the provided extension"""
-
-    #If no pro file is found the return will be None.
+def find_project_files(root_path: Path, depth: int) -> dict[str, Path | None] | None:
     pro_file_path: Path | None = _find_first_file(
         root_path=root_path, extension=PROJECT_FILE_EXTENSION, depth=depth
     )
+
     if pro_file_path is None:
         return None
 
-    # if extension does not start with a "." it will be added prior to the extension.
-    if not extension.startswith("."):
-        extension = "." + extension
+    sch_file_path: Path | None = _find_first_file(
+        root_path=root_path,
+        extension=SCHEMATICS_FILE_EXTENSION,
+        depth=depth,
+        stem=pro_file_path.stem,
+    )
 
-    # Searches at a certain depth for files.
-    for dirpath, dirs, files in walk(root_path):
-        current_dir = Path(dirpath).relative_to(root_path)
+    pcb_file_path: Path | None = _find_first_file(
+        root_path=root_path,
+        extension=PCB_FILE_EXTENSION,
+        depth=depth,
+        stem=pro_file_path.stem,
+    )
 
-        current_depth = len(current_dir.parts)
-        if current_depth > depth:
-            dirs.clear()
-            continue
-
-        dirs[:] = [d for d in dirs if not should_ignore_path(current_dir / d)]
-
-        # returns file that ends with searched extension and has a certain stem.
-        for file in files:
-            if file.endswith(extension) and Path(file).stem == pro_file_path.stem:
-                return Path(join(dirpath, file))
-
-    return None
+    return {"PRO": pro_file_path, "SCH": sch_file_path, "PCB": pcb_file_path}
 
 
 def should_ignore_path(path: Path) -> bool:

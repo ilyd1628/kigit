@@ -5,6 +5,7 @@
 
 import subprocess
 from pathlib import Path
+
 from kigit.constants import NETLIST_TEMP_DIR
 
 KICAD_CLI = "kicad-cli"

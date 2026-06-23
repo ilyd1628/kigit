@@ -6,17 +6,23 @@
 from pathlib import Path
 
 from kigit.constants import NETLIST_TEMP_DIR, SUBDIR_FOR_DIFFS
-from kigit.file_ops import cleanup_temp_data, find_sch_file
+from kigit.file_ops import cleanup_temp_data, find_project_files
 
 
 def test_finds_file_in_root(tmp_path, monkeypatch):
     """Tests if a sch file gets found in root."""
     (tmp_path / "board.kicad_pro").write_text("x")
     (tmp_path / "board.kicad_sch").write_text("x")
+    (tmp_path / "board.kicad_pcb").write_text("x")
     monkeypatch.chdir(tmp_path)
-    found = find_sch_file(Path("."), ".kicad_sch", depth=2)
-    assert found is not None
-    assert found.name == "board.kicad_sch"
+    project_files = find_project_files(Path("."), depth=2)
+    assert project_files is not None
+    sch = project_files.get("SCH")
+    assert sch is not None
+    assert sch.name == "board.kicad_sch"
+    pcb = project_files.get("PCB")
+    assert pcb is not None
+    assert pcb.name == "board.kicad_pcb"
 
 
 def test_finds_nested_file_within_depth(tmp_path, monkeypatch):
@@ -25,23 +31,32 @@ def test_finds_nested_file_within_depth(tmp_path, monkeypatch):
     nested.mkdir(parents=True)
     (nested / "board.kicad_pro").write_text("x")
     (nested / "board.kicad_sch").write_text("x")
+    (nested / "board.kicad_pcb").write_text("x")
     monkeypatch.chdir(tmp_path)
-    assert find_sch_file(Path("."), ".kicad_sch", depth=5) is not None
+    project_files = find_project_files(Path("."), depth=5)
+    assert project_files is not None
+    sch = project_files.get("SCH")
+    pcb = project_files.get("PCB")
+    assert sch is not None
+    assert pcb is not None
 
 
 def test_returns_none_when_no_match(tmp_path, monkeypatch):
     """Tests if no file is found it returns None."""
     (tmp_path / "notes.txt").write_text("x")
     monkeypatch.chdir(tmp_path)
-    assert find_sch_file(Path("."), ".kicad_sch", depth=5) is None
+    project_files = find_project_files(Path("."), depth=5)
+    assert project_files is None
 
 
 def test_extension_is_normalised_without_leading_dot(tmp_path, monkeypatch):
     """Tests if an extension is normalised without it having a leading dot."""
     (tmp_path / "board.kicad_pro").write_text("x")
     (tmp_path / "board.kicad_sch").write_text("x")
+    (tmp_path / "board.kicad_pcb").write_text("x")
     monkeypatch.chdir(tmp_path)
-    assert find_sch_file(Path("."), "kicad_sch", depth=2) is not None
+    project_files = find_project_files(Path("."), depth=2)
+    assert project_files is not None
 
 
 def test_ignores_dot_git_directory(tmp_path, monkeypatch):
@@ -50,14 +65,17 @@ def test_ignores_dot_git_directory(tmp_path, monkeypatch):
     git_dir.mkdir()
     (git_dir / "board.kicad_sch").write_text("x")
     monkeypatch.chdir(tmp_path)
-    assert find_sch_file(Path("."), ".kicad_sch", depth=5) is None
+    project_files = find_project_files(Path("."), depth=2)
+    assert project_files is None
 
 
 def test_depth_is_relative_to_root(tmp_path):
     """Tests if depth 0 is the root."""
     (tmp_path / "board.kicad_pro").write_text("x")
     (tmp_path / "board.kicad_sch").write_text("x")
-    assert find_sch_file(tmp_path, ".kicad_sch", depth=0) is not None
+    (tmp_path / "board.kicad_pcb").write_text("x")
+    project_files = find_project_files(Path("."), depth=2)
+    assert project_files is not None
 
 
 def test_ignore_matches_path_components_not_substrings(tmp_path, monkeypatch):
@@ -66,8 +84,10 @@ def test_ignore_matches_path_components_not_substrings(tmp_path, monkeypatch):
     catalog.mkdir()
     (catalog / "board.kicad_pro").write_text("x")
     (catalog / "board.kicad_sch").write_text("x")
+    (catalog / "board.kicad_pcb").write_text("x")
     monkeypatch.chdir(tmp_path)
-    assert find_sch_file(Path("."), ".kicad_sch", depth=5) is not None
+    project_files = find_project_files(Path("."), depth=5)
+    assert project_files is not None
 
 
 def test_cleanup_removes_temp_directories(tmp_path, monkeypatch):

@@ -5,6 +5,7 @@
 
 SCHEMATICS_FILE_EXTENSION = ".kicad_sch"
 PROJECT_FILE_EXTENSION = ".kicad_pro"
+PCB_FILE_EXTENSION = ".kicad_pcb"
 IGNORED_LOOKUP_PATHS = [".git", ".history", "kigit-log"]
 NETLIST_TEMP_DIR = ".kigit_netlist_temp"
 SUBDIR_FOR_DIFFS = ".kigit_temp"
@@ -14,7 +15,9 @@ LOG_DIR = "kigit-log"
 LOG_FILE_NAME = "kigit.log"
 
 STATUS_MESSAGES = {
+    "NO_PROJECT_FILE_FOUND_MESSAGE": "No KiCad project has been found with the current parameters. Try adjusting the search depth if the file is nested.\nRoot path used: '{search_directory}'",
     "NO_SCHEMATICS_FILE_FOUND_MESSAGE": "No schematics file (.kicad_sch) has been found with the current parameters. Try adjusting the search depth if the file is nested.\nRoot path used: '{search_directory}'",
+    "NO_BOARD_FILE_FOUND_MESSAGE": "No board file (.kicad_pcb) has been found with the current parameters. Try adjusting the search depth if the file is nested.\nRoot path used: '{search_directory}'",
     "GENERAL_EXCEPTION_MESSAGE": "App has exited with an exception. See the '{log_dir}' folder for app logs.",
     "GIT_NOT_FOUND_MESSAGE": "Couldn't find Git on your system. Git is required for this tool to work.",
     "KICAD_NOT_FOUND_MESSAGE": "Couldn't find KiCad on your system. KiCad is required for this tool to work.",
