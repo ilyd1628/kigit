@@ -58,5 +58,7 @@ def test_configure_logger_creates_log_dir_and_clears_handlers(tmp_path, monkeypa
     monkeypatch.chdir(tmp_path)
     logger.get_logger().addHandler(logging.NullHandler())
     logger.configure_logger()
+    handlers = logger.get_logger().handlers
     assert (tmp_path / LOG_DIR).is_dir()
-    assert logger.get_logger().handlers == []
+    assert len(handlers) == 1
+    assert isinstance(handlers[0], logging.FileHandler)

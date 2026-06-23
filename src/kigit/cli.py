@@ -156,6 +156,7 @@ def diff(
     except typer.BadParameter as e:
         logger.exception(e)
         print_message(e.message, type="Error")
+        raise typer.Exit(code=1)
     except Exception as e:
         logger.exception(e)
         print_message(
@@ -164,6 +165,7 @@ def diff(
             ),
             type="Error",
         )
+        raise typer.Exit(code=1)
     # cleans temporal data.
     finally:
         cleanup_temp_data()

@@ -31,7 +31,12 @@ def configure_logger():
     logger.handlers.clear()
 
     path = Path(".") / LOG_DIR / LOG_FILE_NAME
-    logging.basicConfig(
-        format="\n[%(levelname)s]\nDate: %(asctime)s\nFile: (%(filename)s)\nLine: %(lineno)d\nFunction: %(funcName)s\nLog Message: %(message)s\n",
-        handlers=[logging.FileHandler(Path(path))],
+    handler = logging.FileHandler(path, encoding="utf-8")
+    handler.setFormatter(
+        logging.Formatter(
+            "\n[%(levelname)s]\nDate: %(asctime)s\nFile: (%(filename)s)\nLine: %(lineno)d\nFunction: %(funcName)s\nLog Message: %(message)s\n"
+        )
     )
+    logger.addHandler(handler)
+    logger.setLevel(logging.DEBUG)
+    logger.propagate = False
