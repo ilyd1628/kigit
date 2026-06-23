@@ -45,7 +45,7 @@ def commit_exists_in_repo(ref: str, root_path: Path = Path(".")) -> bool:
         )
 
         return result.returncode == 0
-    except subprocess.CalledProcessError:
+    except FileNotFoundError:
         return False
 
 
@@ -57,5 +57,5 @@ def path_exists_in_repo(path: Path, root_path: Path = Path(".")) -> bool:
             capture_output=True,
         )
         return result.returncode == 0
-    except subprocess.CalledProcessError:
+    except FileNotFoundError:
         return False
