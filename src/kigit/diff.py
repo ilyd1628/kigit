@@ -11,6 +11,7 @@ from kigit.semantic_categorization import classify_change_impact
 @dataclass(frozen=True)
 class NetRename:
     """Lists the old and new name of a Net."""
+
     old: Net
     new: Net
 
@@ -18,6 +19,7 @@ class NetRename:
 @dataclass(frozen=True)
 class NetDiff:
     """Lists the old and new version of a Net"""
+
     new: Net
     old: Net
     impact_tags: tuple[str, ...] = ()
@@ -26,6 +28,7 @@ class NetDiff:
 @dataclass(frozen=True)
 class NetlistDiff:
     """Lists added, removed, changed and renamed parts of the NetList."""
+
     added: frozenset[Net]
     removed: frozenset[Net]
     changed: frozenset[NetDiff]
@@ -125,11 +128,11 @@ def compare_node_lists(
     new_dict = {(n.ref, n.pin): n for n in new_nodes}
 
     return {
-        "added": [new_dict[key] for key in new_dict.keys() - old_dict.keys()],
-        "removed": [old_dict[key] for key in old_dict.keys() - new_dict.keys()],
+        "added": [new_dict[key] for key in sorted(new_dict.keys() - old_dict.keys())],
+        "removed": [old_dict[key] for key in sorted(old_dict.keys() - new_dict.keys())],
         "changed": [
             {"old": old_dict[key], "new": new_dict[key]}
-            for key in old_dict.keys() & new_dict.keys()
+            for key in sorted(old_dict.keys() & new_dict.keys())
             if old_dict[key] != new_dict[key]
         ],
     }

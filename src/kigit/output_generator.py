@@ -58,7 +58,7 @@ def generate_net_section(nets: frozenset[Net], section_type: str) -> str:
 
     lines = []
     # lines gets appended with the (color) formatted net element name.
-    for net in nets:
+    for net in sorted(nets, key=lambda n: n.name):
         lines.append(typer.style(f"\tNet '{net.name}':", fg=color))
         # The list lines gets appended by each node and either + or - depending on the section type.
         for node in net.nodes:
@@ -190,7 +190,7 @@ def generate_renamed_section(net_renames: frozenset[NetRename]) -> str:
     lines = [typer.style("Renamed Nets:", fg=typer.colors.BRIGHT_MAGENTA, bold=True)]
 
     # for each renamed element it appends a formatted form of the old and new name to the lines list.
-    for net_rename in net_renames:
+    for net_rename in sorted(net_renames, key=lambda r: (r.old.name, r.new.name)):
         old_net = net_rename.old
         new_net = net_rename.new
 
