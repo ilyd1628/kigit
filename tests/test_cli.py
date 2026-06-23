@@ -6,6 +6,8 @@
 from pathlib import Path
 
 from typer.testing import CliRunner
+import kigit.argument_validators as av
+import pytest
 
 import kigit.cli as cli
 from kigit.argument_validators import commit_ref_callback
@@ -17,6 +19,13 @@ from kigit.health_checker import verify_dependencies
 from kigit.output_generator import generate_output
 
 runner = CliRunner()
+
+
+@pytest.fixture(autouse=True)
+def _isolate_git(monkeypatch):
+    """Make the validator callbacks independent of the host's git state."""
+    monkeypatch.setattr(av, "commit_exists_in_repo", lambda *a, **k: True)
+    monkeypatch.setattr(av, "path_exists_in_repo", lambda *a, **k: True)
 
 
 def _mock_happy_path(monkeypatch, output="DIFF-OUTPUT"):
