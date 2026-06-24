@@ -1755,7 +1755,7 @@
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "96e5de15-63ac-4bba-8a92-edc2a95a6590")
-		(property "Reference" "R1"
+		(property "Reference" "R14"
 			(at 171.45 90.1699 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -1819,7 +1819,7 @@
 		(instances
 			(project "my_project"
 				(path "/f035c44c-d15b-493a-bad8-a99c418b3e14"
-					(reference "R1")
+					(reference "R14")
 					(unit 1)
 				)
 			)

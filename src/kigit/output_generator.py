@@ -13,6 +13,7 @@ from kigit.diff import (
     NetDiff,
     SchematicDiff,
     ComponentDiff,
+    ComponentRename,
     ProjectDiff,
 )
 from kigit.constants import STATUS_MESSAGES
@@ -278,6 +279,26 @@ def generate_changed_components_section(changed: tuple[ComponentDiff, ...]) -> s
     return body + "\n" + SECTION_SEPARATOR + "\n"
 
 
+def generate_renamed_components_section(renamed: tuple[ComponentRename, ...]) -> str:
+    """Generate the renamed-component section (reference designator changed, same part)."""
+    if not renamed:
+        return ""
+
+    lines = [
+        typer.style("Renamed Components:", fg=typer.colors.BRIGHT_MAGENTA, bold=True)
+    ]
+    for rename in sorted(renamed, key=lambda r: (r.old.ref, r.new.ref)):
+        lines.append(
+            typer.style(
+                f"\t{rename.old.ref} -> {rename.new.ref} ({rename.new.value})",
+                fg=typer.colors.BRIGHT_MAGENTA,
+            )
+        )
+
+    body = "\n".join(lines) + "\n"
+    return body + "\n" + SECTION_SEPARATOR + "\n"
+
+
 def generate_schematic_output(schematic_diff: SchematicDiff, verbose: bool) -> str:
     """Human-readable output from component differences."""
     if not verbose:
@@ -288,6 +309,7 @@ def generate_schematic_output(schematic_diff: SchematicDiff, verbose: bool) -> s
         generate_component_section(schematic_diff.added, "added"),
         generate_component_section(schematic_diff.removed, "removed"),
         generate_changed_components_section(schematic_diff.changed),
+        generate_renamed_components_section(schematic_diff.renamed),
     ):
         if section:
             sections.append(section)
@@ -321,6 +343,14 @@ def _generate_brief_schematic_output(schematic_diff: SchematicDiff) -> str:
             typer.style(
                 f"~ {len(schematic_diff.changed)} component(s) changed",
                 fg=typer.colors.YELLOW,
+                bold=True,
+            )
+        )
+    if schematic_diff.renamed:
+        lines.append(
+            typer.style(
+                f"~ {len(schematic_diff.renamed)} component(s) renamed",
+                fg=typer.colors.BRIGHT_MAGENTA,
                 bold=True,
             )
         )
@@ -402,7 +432,7 @@ def _netlist_has_changes(d: NetlistDiff) -> bool:
 
 
 def _schematic_has_changes(d: SchematicDiff) -> bool:
-    return bool(d.added or d.removed or d.changed)
+    return bool(d.added or d.removed or d.changed or d.renamed)
 
 
 def generate_project_output(project_diff: ProjectDiff, verbose: bool) -> str:

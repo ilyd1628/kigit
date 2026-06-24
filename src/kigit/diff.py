@@ -4,6 +4,7 @@
 # See the LICENSE file in the project root for full license information.
 
 from dataclasses import dataclass
+from collections import defaultdict
 from kigit.parser import Net, Node, Component
 from kigit.semantic_categorization import (
     classify_change_impact,
@@ -70,12 +71,21 @@ class ComponentDiff:
 
 
 @dataclass(frozen=True)
+class ComponentRename:
+    """A component whose reference designator changed but which is otherwise the same part."""
+
+    old: Component
+    new: Component
+
+
+@dataclass(frozen=True)
 class SchematicDiff:
     """Added, removed and changed components."""
 
     added: tuple[Component, ...]
     removed: tuple[Component, ...]
     changed: tuple[ComponentDiff, ...]
+    renamed: tuple[ComponentRename, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -237,4 +247,62 @@ def diff_components(
             )
         )
 
-    return SchematicDiff(added=added, removed=removed, changed=tuple(changed))
+    # Case A - a pure rename.
+    uuid_stable_renames = tuple(
+        ComponentRename(old=cd.old, new=cd.new)
+        for cd in changed
+        if tuple(fc.field for fc in cd.changes) == ("ref",)
+    )
+    changed = [cd for cd in changed if tuple(fc.field for fc in cd.changes) != ("ref",)]
+
+    # Case B - UUID churned (delete + recreate).
+    churn_renames, removed, added = _match_component_renames(removed, added)
+
+    return SchematicDiff(
+        added=added,
+        removed=removed,
+        changed=tuple(changed),
+        renamed=uuid_stable_renames + churn_renames,
+    )
+
+
+def _component_identity_signature(component: Component) -> tuple:
+    """Fingerprint that survives a pure reference-designator rename.
+
+    Excludes `ref` (the field that changes) and `uuid` (which churns on delete+recreate).
+    """
+    return (
+        component.value,
+        component.footprint,
+        component.lib,
+        component.part,
+        component.sheet,
+    )
+
+
+def _match_component_renames(removed, added):
+    """Pair leftover removed+added components 1:1 by identity signature.
+
+    Only an unambiguous match (exactly one candidate each side) becomes a rename, so two
+    identical parts are never mis-paired. Returns renames plus the still-genuine add/remove.
+    """
+    removed_by_sig = defaultdict(list)
+    for component in removed:
+        removed_by_sig[_component_identity_signature(component)].append(component)
+    added_by_sig = defaultdict(list)
+    for component in added:
+        added_by_sig[_component_identity_signature(component)].append(component)
+
+    renames = []
+    matched_old, matched_new = set(), set()
+    for signature, olds in removed_by_sig.items():
+        news = added_by_sig.get(signature, [])
+        if len(olds) == 1 and len(news) == 1 and olds[0].ref != news[0].ref:
+            renames.append(ComponentRename(old=olds[0], new=news[0]))
+            matched_old.add(olds[0].uuid)
+            matched_new.add(news[0].uuid)
+
+    leftover_removed = tuple(c for c in removed if c.uuid not in matched_old)
+    leftover_added = tuple(c for c in added if c.uuid not in matched_new)
+
+    return tuple(renames), leftover_removed, leftover_added
