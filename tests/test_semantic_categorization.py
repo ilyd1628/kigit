@@ -5,6 +5,9 @@
 
 from hypothesis import assume, given
 from hypothesis import strategies as st
+import pytest
+from kigit.diff import ComponentFieldChange
+from kigit.semantic_categorization import classify_component_change_impact
 
 from kigit.diff import get_net_changes
 from kigit.parser import Net, Node
@@ -374,3 +377,54 @@ def test_example_appending_to_exact_critical_name_can_drop_critical():
     relaxed = classify_net_properties(_with_name(_neutral_net(0), "GND0"))
     assert "critical-net" not in relaxed
     assert "ground-net" in relaxed
+
+
+@pytest.mark.parametrize(
+    "field_name, expected_tag",
+    [
+        ("value", "value-change"),
+        ("footprint", "footprint-change"),
+        ("ref", "reference-change"),
+        ("lib", "symbol-change"),
+        ("part", "symbol-change"),
+        ("datasheet", "documentation-change"),
+        ("description", "documentation-change"),
+        ("sheet", "sheet-moved"),
+        ("Manufacturer Part Number", "sourcing-change"),
+        ("Tolerance", "electrical-spec-change"),
+        ("exclude_from_bom", "fitment-change"),
+        ("Some Vendor Library Field", "metadata-change"),
+    ],
+)
+def test_single_change_maps_to_its_bucket(field_name, expected_tag):
+    assert classify_component_change_impact((field_name,)) == [expected_tag]
+
+
+@pytest.mark.parametrize(
+    "variant",
+    [
+        "Manufacturer Part Number",
+        "Manufacturer_Part_Number",
+        "manufacturer-part-number",
+    ],
+)
+def test_property_name_variants_collapse_to_one_bucket(variant):
+    assert classify_component_change_impact((variant,)) == ["sourcing-change"]
+
+
+def test_impact_tags_accumulate_dedupe_and_sort():
+    names = (
+        "value",
+        "footprint",
+        "Manufacturer Part Number",
+        "LCSC",
+    )  # LCSC dups sourcing
+    assert classify_component_change_impact(names) == [
+        "footprint-change",
+        "sourcing-change",
+        "value-change",
+    ]
+
+
+def test_no_changes_yields_no_tags():
+    assert classify_component_change_impact(()) == []

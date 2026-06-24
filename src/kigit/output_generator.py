@@ -5,10 +5,21 @@
 
 import typer
 from typing import Optional
-from kigit.parser import Node, Net
-from kigit.diff import NetRename, NetlistDiff, get_net_changes, NetDiff
+from kigit.parser import Node, Net, Component
+from kigit.diff import (
+    NetRename,
+    NetlistDiff,
+    get_net_changes,
+    NetDiff,
+    SchematicDiff,
+    ComponentDiff,
+    ProjectDiff,
+)
 from kigit.constants import STATUS_MESSAGES
-from kigit.semantic_categorization import classify_net_properties
+from kigit.semantic_categorization import (
+    classify_net_properties,
+    classify_component_properties,
+)
 
 SECTION_SEPARATOR = "========================================="
 
@@ -206,6 +217,116 @@ def generate_renamed_section(net_renames: frozenset[NetRename]) -> str:
     return body + "\n" + SECTION_SEPARATOR + "\n"
 
 
+def _format_component(component: Component) -> str:
+    """One-line component summary for added/removed sections."""
+    part = f"{component.lib}:{component.part}" if component.part else component.lib
+    location = f" @ {component.sheet}" if component.sheet not in ("", "/") else ""
+    return (
+        f"{component.ref} ({component.value}) [{part}] {component.footprint}{location}"
+    )
+
+
+def generate_component_section(
+    components: tuple[Component, ...], section_type: str
+) -> str:
+    """Generate an added/removed component section."""
+    if not components:
+        return ""
+
+    color = typer.colors.GREEN if section_type == "added" else typer.colors.RED
+    sign = "+" if section_type == "added" else "-"
+
+    lines = [typer.style(f"{section_type.title()} Components:\n", fg=color, bold=True)]
+    for component in sorted(components, key=lambda c: c.ref):
+        lines.append(typer.style(f"\t{sign} {_format_component(component)}", fg=color))
+        properties = classify_component_properties(component)
+        if properties:
+            lines.append(f"\t\t* properties: {', '.join(properties)}")
+
+    body = "\n".join(lines) + "\n"
+    return body + "\n" + SECTION_SEPARATOR + "\n\n"
+
+
+def generate_changed_components_section(changed: tuple[ComponentDiff, ...]) -> str:
+    """Generate the changed-component section with field-level changes and impact tags."""
+    if not changed:
+        return ""
+
+    lines = [typer.style("Changed Components:", fg=typer.colors.YELLOW, bold=True)]
+    for comp_diff in sorted(changed, key=lambda cd: cd.new.ref):
+        component = comp_diff.new
+        lines.append(
+            typer.style(
+                f"\t{component.ref} ({component.value}):", fg=typer.colors.YELLOW
+            )
+        )
+
+        if comp_diff.impact_tags:
+            lines.append(
+                typer.style(
+                    f"\t\t* impact: {', '.join(comp_diff.impact_tags)}",
+                    fg=typer.colors.CYAN,
+                )
+            )
+
+        for change in comp_diff.changes:
+            old_value = change.old or "∅"  # show cleared/added fields explicitly
+            new_value = change.new or "∅"
+            lines.append(f"\t\t* {change.field}: {old_value} → {new_value}")
+
+    body = "\n".join(lines) + "\n"
+    return body + "\n" + SECTION_SEPARATOR + "\n"
+
+
+def generate_schematic_output(schematic_diff: SchematicDiff, verbose: bool) -> str:
+    """Human-readable output from component differences."""
+    if not verbose:
+        return _generate_brief_schematic_output(schematic_diff)
+
+    sections = []
+    for section in (
+        generate_component_section(schematic_diff.added, "added"),
+        generate_component_section(schematic_diff.removed, "removed"),
+        generate_changed_components_section(schematic_diff.changed),
+    ):
+        if section:
+            sections.append(section)
+
+    return (
+        "".join(sections) if sections else STATUS_MESSAGES["NO_CHANGES_TO_SHOW_MESSAGE"]
+    )
+
+
+def _generate_brief_schematic_output(schematic_diff: SchematicDiff) -> str:
+    """Brief component change counts."""
+    lines = []
+    if schematic_diff.added:
+        lines.append(
+            typer.style(
+                f"+ {len(schematic_diff.added)} component(s) added",
+                fg=typer.colors.GREEN,
+                bold=True,
+            )
+        )
+    if schematic_diff.removed:
+        lines.append(
+            typer.style(
+                f"- {len(schematic_diff.removed)} component(s) removed",
+                fg=typer.colors.RED,
+                bold=True,
+            )
+        )
+    if schematic_diff.changed:
+        lines.append(
+            typer.style(
+                f"~ {len(schematic_diff.changed)} component(s) changed",
+                fg=typer.colors.YELLOW,
+                bold=True,
+            )
+        )
+    return "\n".join(lines) if lines else STATUS_MESSAGES["NO_CHANGES_TO_SHOW_MESSAGE"]
+
+
 def generate_output(netlist_diff: NetlistDiff, verbose: bool) -> str:
     """Generate human-readable output from netlist differences."""
 
@@ -274,3 +395,28 @@ def _generate_brief_output(netlist_diff: NetlistDiff) -> str:
         )
         # returns formatted counted element of added,removed,changed and renamed, else a status message of no changes.
     return "\n".join(lines) if lines else STATUS_MESSAGES["NO_CHANGES_TO_SHOW_MESSAGE"]
+
+
+def _netlist_has_changes(d: NetlistDiff) -> bool:
+    return bool(d.added or d.removed or d.changed or d.renamed)
+
+
+def _schematic_has_changes(d: SchematicDiff) -> bool:
+    return bool(d.added or d.removed or d.changed)
+
+
+def generate_project_output(project_diff: ProjectDiff, verbose: bool) -> str:
+    """Render the combined component + netlist diff for `kigit diff`."""
+    comp_changes = _schematic_has_changes(project_diff.schematic)
+    net_changes = _netlist_has_changes(project_diff.netlist)
+
+    if not comp_changes and not net_changes:
+        return STATUS_MESSAGES["NO_CHANGES_TO_SHOW_MESSAGE"]
+
+    parts = []
+    if comp_changes:  # components first: "did a part change?" is the usual question
+        parts.append(generate_schematic_output(project_diff.schematic, verbose))
+    if net_changes:
+        parts.append(generate_output(project_diff.netlist, verbose))
+
+    return "\n".join(parts)

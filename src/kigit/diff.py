@@ -4,8 +4,23 @@
 # See the LICENSE file in the project root for full license information.
 
 from dataclasses import dataclass
-from kigit.parser import Net, Node
-from kigit.semantic_categorization import classify_change_impact
+from kigit.parser import Net, Node, Component
+from kigit.semantic_categorization import (
+    classify_change_impact,
+    classify_component_change_impact,
+)
+
+
+_COMPONENT_FIELDS: tuple[str, ...] = (
+    "ref",
+    "value",
+    "footprint",
+    "datasheet",
+    "description",
+    "lib",
+    "part",
+    "sheet",
+)
 
 
 @dataclass(frozen=True)
@@ -33,6 +48,42 @@ class NetlistDiff:
     removed: frozenset[Net]
     changed: frozenset[NetDiff]
     renamed: frozenset[NetRename]
+
+
+@dataclass(frozen=True)
+class ComponentFieldChange:
+    """A single changed attribute or property of a component."""
+
+    field: str
+    old: str
+    new: str
+
+
+@dataclass(frozen=True)
+class ComponentDiff:
+    """Old and new version of a changed component plus its field-level changes."""
+
+    old: Component
+    new: Component
+    changes: tuple[ComponentFieldChange, ...]
+    impact_tags: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class SchematicDiff:
+    """Added, removed and changed components."""
+
+    added: tuple[Component, ...]
+    removed: tuple[Component, ...]
+    changed: tuple[ComponentDiff, ...]
+
+
+@dataclass(frozen=True)
+class ProjectDiff:
+    """Everything kigit knows about the difference between two project states."""
+
+    netlist: NetlistDiff
+    schematic: SchematicDiff
 
 
 def _match_renames(removed, added):
@@ -63,6 +114,11 @@ def _match_renames(removed, added):
     return frozenset(renames), leftover_removed, leftover_added
 
 
+def _is_unconnected(net):
+    """Looks if a net is not connected."""
+    return net.name.startswith("unconnected-")
+
+
 def diff_netlists(old, new):
     """Returns the netlist of differences of old and new nets."""
     old_nets = {n.name: n for n in old.nets if not _is_unconnected(n)}
@@ -90,11 +146,6 @@ def diff_netlists(old, new):
     return NetlistDiff(
         added=added, removed=removed, changed=frozenset(changed), renamed=renamed
     )
-
-
-def _is_unconnected(net):
-    """Looks if a net is not connected."""
-    return net.name.startswith("unconnected-")
 
 
 def get_net_changes(old: Net, new: Net) -> dict | None:
@@ -136,3 +187,54 @@ def compare_node_lists(
             if old_dict[key] != new_dict[key]
         ],
     }
+
+
+def get_component_changes(
+    old: Component, new: Component
+) -> tuple[ComponentFieldChange, ...]:
+    """Return every attribute or property that differs between two components."""
+    changes: list[ComponentFieldChange] = []
+
+    for field_name in _COMPONENT_FIELDS:
+        old_value = getattr(old, field_name)
+        new_value = getattr(new, field_name)
+        if old_value != new_value:
+            changes.append(ComponentFieldChange(field_name, old_value, new_value))
+
+    old_props = dict(old.properties)
+    new_props = dict(new.properties)
+    for name in sorted(old_props.keys() | new_props.keys()):
+        old_value = old_props.get(name, "")
+        new_value = new_props.get(name, "")
+        if old_value != new_value:
+            changes.append(ComponentFieldChange(name, old_value, new_value))
+
+    return tuple(changes)
+
+
+def diff_components(
+    old: tuple[Component, ...], new: tuple[Component, ...]
+) -> SchematicDiff:
+    """Compare two component collections, keyed by UUID so re-annotation survives."""
+    old_map = {c.uuid: c for c in old}
+    new_map = {c.uuid: c for c in new}
+
+    removed = tuple(old_map[u] for u in sorted(old_map.keys() - new_map.keys()))
+    added = tuple(new_map[u] for u in sorted(new_map.keys() - old_map.keys()))
+
+    changed: list[ComponentDiff] = []
+    for uuid in sorted(old_map.keys() & new_map.keys()):
+        old_c, new_c = old_map[uuid], new_map[uuid]
+        field_changes = get_component_changes(old_c, new_c)
+        if not field_changes:
+            continue
+        impact_tags = tuple(
+            classify_component_change_impact(tuple(fc.field for fc in field_changes))
+        )
+        changed.append(
+            ComponentDiff(
+                old=old_c, new=new_c, changes=field_changes, impact_tags=impact_tags
+            )
+        )
+
+    return SchematicDiff(added=added, removed=removed, changed=tuple(changed))
