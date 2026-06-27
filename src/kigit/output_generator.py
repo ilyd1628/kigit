@@ -53,6 +53,11 @@ def format_net_nodes(nodes: tuple[Node, ...], prefix: str = "") -> str:
     return "\n".join(format_node(node, prefix) for node in nodes)
 
 
+def _format_section(lines: list[str]) -> str:
+    """Join section lines and terminate with one separator line. No padding blank lines."""
+    return "\n".join(lines) + "\n" + SECTION_SEPARATOR + "\n"
+
+
 def generate_net_section(nets: frozenset[Net], section_type: str) -> str:
     """Generate a formatted net section, with added or removed nodes, defined through the section_type."""
     # If no nets are given, it returns an empty string.
@@ -78,9 +83,8 @@ def generate_net_section(nets: frozenset[Net], section_type: str) -> str:
             lines.append(f"\t\t{prefix}{format_node(node)}")
 
     # returns header title, body, the list lines and the section separator.
-    header = typer.style(f"{section_type.title()} Nets:\n", fg=color, bold=True)
-    body = "\n".join(lines) + "\n"
-    return header + body + "\n" + SECTION_SEPARATOR + "\n\n"
+    header = typer.style(f"{section_type.title()} Nets:", fg=color, bold=True)
+    return _format_section([header] + lines)
 
 
 def format_node_change(node_info: dict) -> str:
@@ -188,9 +192,7 @@ def generate_changed_section(changed_diffs: frozenset[NetDiff]) -> str:
                 )
 
     # returns formatted the changed nets.
-    body = "\n".join(lines) + "\n"
-
-    return body + "\n" + SECTION_SEPARATOR + "\n"
+    return _format_section(lines)
 
 
 def generate_renamed_section(net_renames: frozenset[NetRename]) -> str:
@@ -214,8 +216,7 @@ def generate_renamed_section(net_renames: frozenset[NetRename]) -> str:
         )
 
     # returns renamed nets.
-    body = "\n".join(lines) + "\n"
-    return body + "\n" + SECTION_SEPARATOR + "\n"
+    return _format_section(lines)
 
 
 def _format_component(component: Component) -> str:
@@ -237,15 +238,14 @@ def generate_component_section(
     color = typer.colors.GREEN if section_type == "added" else typer.colors.RED
     sign = "+" if section_type == "added" else "-"
 
-    lines = [typer.style(f"{section_type.title()} Components:\n", fg=color, bold=True)]
+    lines = [typer.style(f"{section_type.title()} Components:", fg=color, bold=True)]
     for component in sorted(components, key=lambda c: c.ref):
         lines.append(typer.style(f"\t{sign} {_format_component(component)}", fg=color))
         properties = classify_component_properties(component)
         if properties:
             lines.append(f"\t\t* properties: {', '.join(properties)}")
 
-    body = "\n".join(lines) + "\n"
-    return body + "\n" + SECTION_SEPARATOR + "\n\n"
+    return _format_section(lines)
 
 
 def generate_changed_components_section(changed: tuple[ComponentDiff, ...]) -> str:
@@ -275,8 +275,7 @@ def generate_changed_components_section(changed: tuple[ComponentDiff, ...]) -> s
             new_value = change.new or "∅"
             lines.append(f"\t\t* {change.field}: {old_value} → {new_value}")
 
-    body = "\n".join(lines) + "\n"
-    return body + "\n" + SECTION_SEPARATOR + "\n"
+    return _format_section(lines)
 
 
 def generate_renamed_components_section(renamed: tuple[ComponentRename, ...]) -> str:
@@ -295,8 +294,7 @@ def generate_renamed_components_section(renamed: tuple[ComponentRename, ...]) ->
             )
         )
 
-    body = "\n".join(lines) + "\n"
-    return body + "\n" + SECTION_SEPARATOR + "\n"
+    return _format_section(lines)
 
 
 def generate_schematic_output(schematic_diff: SchematicDiff, verbose: bool) -> str:
@@ -449,4 +447,6 @@ def generate_project_output(project_diff: ProjectDiff, verbose: bool) -> str:
     if net_changes:
         parts.append(generate_output(project_diff.netlist, verbose))
 
-    return "\n".join(parts)
+    # Exactly one line break between the component block and the net block, regardless of
+    # whether each block ends with a separator (verbose) or a bare counter line (brief).
+    return "\n".join(part.rstrip("\n") for part in parts)
