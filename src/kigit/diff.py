@@ -5,7 +5,7 @@
 
 from dataclasses import dataclass
 from collections import defaultdict
-from kigit.parser import Net, Node, Component
+from kigit.parser import Net, Node, Component, Netlist
 from kigit.semantic_categorization import (
     classify_change_impact,
     classify_component_change_impact,
@@ -129,8 +129,34 @@ def _is_unconnected(net):
     return net.name.startswith("unconnected-")
 
 
-def diff_netlists(old, new):
-    """Returns the netlist of differences of old and new nets."""
+def _apply_ref_renames_to_netlist(netlist: Netlist, rename_map: dict) -> Netlist:
+    """Rewrite node refs of renamed components so a pure rename isn't read as a net change."""
+    if not rename_map:
+        return netlist
+    renamed_nets = []
+    for net in netlist.nets:
+        nodes = tuple(
+            Node(
+                ref=rename_map.get(node.ref, node.ref),
+                pin=node.pin,
+                pin_function=node.pin_function,
+                pintype=node.pintype,
+            )
+            for node in net.nodes
+        )
+        renamed_nets.append(
+            Net(code=net.code, name=net.name, net_class=net.net_class, nodes=nodes)
+        )
+    return Netlist(nets=tuple(renamed_nets))
+
+
+def diff_netlists(old, new, rename_map=None):
+    """Returns the netlist of differences of old and new nets.
+
+    `rename_map` maps old->new reference designators of components detected as renamed,
+    so a rename does not surface as spurious node add/remove on the nets it touches.
+    """
+    old = _apply_ref_renames_to_netlist(old, rename_map or {})
     old_nets = {n.name: n for n in old.nets if not _is_unconnected(n)}
     new_nets = {n.name: n for n in new.nets if not _is_unconnected(n)}
 
