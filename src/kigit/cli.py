@@ -146,11 +146,13 @@ def diff(
             )
             raise typer.Exit(code=1)
 
-        netlist_diff = process_sch_file(
+        # netlist_diff = process_sch_file(
+        #     c1_ref, c2_ref, schematics_file_path, search_depth
+        # )
+        #
+        project_diff = process_sch_file(
             c1_ref, c2_ref, schematics_file_path, search_depth
         )
-
-        project_diff = process_sch_file(c1_ref, c2_ref, schematics_file_path)
         print_message(generate_project_output(project_diff, verbose), type="Override")
 
     # error messages
