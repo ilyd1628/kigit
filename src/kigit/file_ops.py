@@ -16,6 +16,7 @@ from kigit.constants import (
     SCHEMATICS_FILE_EXTENSION,
     SUBDIR_FOR_DIFFS,
 )
+from kigit.git_operations import remove_worktree
 
 
 def _find_first_file(
@@ -90,9 +91,18 @@ def should_ignore_path(path: Path) -> bool:
     return False
 
 
-def cleanup_temp_data():
+def cleanup_temp_data(ref_1: str, ref_2: str | None):
     """Deletes temporary data."""
     if Path.exists(Path(SUBDIR_FOR_DIFFS)):
+        p1 = Path(".") / SUBDIR_FOR_DIFFS / ref_1
+        if Path.exists(p1):
+            remove_worktree(Path("."), p1)
+
+        if ref_2:
+            p2 = Path(".") / SUBDIR_FOR_DIFFS / ref_2
+            if Path.exists(p2):
+                remove_worktree(Path("."), p2)
+
         rmtree(SUBDIR_FOR_DIFFS, ignore_errors=True)
 
     if Path.exists(Path(NETLIST_TEMP_DIR)):

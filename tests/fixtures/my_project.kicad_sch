@@ -939,121 +939,6 @@
 			)
 			(embedded_fonts no)
 		)
-		(symbol "power:GND"
-			(power global)
-			(pin_numbers
-				(hide yes)
-			)
-			(pin_names
-				(offset 0)
-				(hide yes)
-			)
-			(exclude_from_sim no)
-			(in_bom yes)
-			(on_board yes)
-			(in_pos_files yes)
-			(duplicate_pin_numbers_are_jumpers no)
-			(property "Reference" "#PWR"
-				(at 0 -6.35 0)
-				(show_name no)
-				(do_not_autoplace no)
-				(hide yes)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-				)
-			)
-			(property "Value" "GND"
-				(at 0 -3.81 0)
-				(show_name no)
-				(do_not_autoplace no)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-				)
-			)
-			(property "Footprint" ""
-				(at 0 0 0)
-				(show_name no)
-				(do_not_autoplace no)
-				(hide yes)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-				)
-			)
-			(property "Datasheet" ""
-				(at 0 0 0)
-				(show_name no)
-				(do_not_autoplace no)
-				(hide yes)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-				)
-			)
-			(property "Description" "Power symbol creates a global label with name \"GND\" , ground"
-				(at 0 0 0)
-				(show_name no)
-				(do_not_autoplace no)
-				(hide yes)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-				)
-			)
-			(property "ki_keywords" "global power"
-				(at 0 0 0)
-				(show_name no)
-				(do_not_autoplace no)
-				(hide yes)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-				)
-			)
-			(symbol "GND_0_1"
-				(polyline
-					(pts
-						(xy 0 0) (xy 0 -1.27) (xy 1.27 -1.27) (xy 0 -2.54) (xy -1.27 -1.27) (xy 0 -1.27)
-					)
-					(stroke
-						(width 0)
-						(type default)
-					)
-					(fill
-						(type none)
-					)
-				)
-			)
-			(symbol "GND_1_1"
-				(pin power_in line
-					(at 0 0 270)
-					(length 0)
-					(name ""
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "1"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-			)
-			(embedded_fonts no)
-		)
 	)
 	(junction
 		(at 135.89 111.76)
@@ -1199,6 +1084,16 @@
 	)
 	(wire
 		(pts
+			(xy 160.02 111.76) (xy 135.89 111.76)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "6339dcd3-686f-4e74-b17d-5ec95a915ad9")
+	)
+	(wire
+		(pts
 			(xy 168.91 95.25) (xy 160.02 95.25)
 		)
 		(stroke
@@ -1289,7 +1184,7 @@
 	)
 	(wire
 		(pts
-			(xy 160.02 95.25) (xy 160.02 96.52)
+			(xy 160.02 87.63) (xy 160.02 111.76)
 		)
 		(stroke
 			(width 0)
@@ -1316,16 +1211,6 @@
 			(type default)
 		)
 		(uuid "bb499c97-3737-4ecc-84b2-0a213a2dfd86")
-	)
-	(wire
-		(pts
-			(xy 160.02 111.76) (xy 160.02 101.6)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "c51e594e-bdeb-4770-a9a7-a4177dc642e1")
 	)
 	(wire
 		(pts
@@ -1430,7 +1315,7 @@
 				(justify left)
 			)
 		)
-		(property "Value" "R_Small"
+		(property "Value" "R_Big"
 			(at 181.61 92.7099 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -1568,84 +1453,6 @@
 		)
 	)
 	(symbol
-		(lib_id "power:GND")
-		(at 135.89 113.03 0)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(fields_autoplaced yes)
-		(uuid "7e82ff15-2b15-4d9a-8f10-419357f4b982")
-		(property "Reference" "#PWR01"
-			(at 135.89 119.38 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Value" "GND"
-			(at 135.89 118.11 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Footprint" ""
-			(at 135.89 113.03 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" ""
-			(at 135.89 113.03 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" "Power symbol creates a global label with name \"GND\" , ground"
-			(at 135.89 113.03 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "1"
-			(uuid "30b81343-92ff-4d98-b5a6-5774f54b25e0")
-		)
-		(instances
-			(project "my_project"
-				(path "/f035c44c-d15b-493a-bad8-a99c418b3e14"
-					(reference "#PWR01")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(symbol
 		(lib_id "Regulator_Linear:LT1762")
 		(at 135.89 95.25 0)
 		(unit 1)
@@ -1755,7 +1562,7 @@
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "96e5de15-63ac-4bba-8a92-edc2a95a6590")
-		(property "Reference" "R14"
+		(property "Reference" "R42"
 			(at 171.45 90.1699 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -1819,7 +1626,7 @@
 		(instances
 			(project "my_project"
 				(path "/f035c44c-d15b-493a-bad8-a99c418b3e14"
-					(reference "R14")
+					(reference "R42")
 					(unit 1)
 				)
 			)
