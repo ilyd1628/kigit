@@ -146,7 +146,9 @@ def diff(
             )
             raise typer.Exit(code=1)
 
-        netlist_diff = process_sch_file(c1_ref, c2_ref, schematics_file_path)
+        netlist_diff = process_sch_file(
+            c1_ref, c2_ref, schematics_file_path, search_depth
+        )
 
         print_message(generate_output(netlist_diff, verbose), type="Override")
 
@@ -168,7 +170,7 @@ def diff(
         raise typer.Exit(code=1)
     # cleans temporal data.
     finally:
-        cleanup_temp_data()
+        cleanup_temp_data(c1_ref, c2_ref)
 
 
 if __name__ == "__main__":

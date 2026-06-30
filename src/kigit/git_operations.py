@@ -3,9 +3,10 @@
 # Licensed under the MIT License.
 # See the LICENSE file in the project root for full license information.
 
-from pathlib import Path
-from kigit.constants import SUBDIR_FOR_DIFFS, REF_SCH_FILENAME
 import subprocess
+from pathlib import Path
+
+from kigit.constants import REF_SCH_FILENAME, SUBDIR_FOR_DIFFS
 
 
 def get_reference_file(ref: str, file_path: Path) -> Path:
@@ -34,6 +35,47 @@ def get_reference_file(ref: str, file_path: Path) -> Path:
     out_file_path.write_text(result.stdout, encoding="utf-8")
 
     return out_file_path
+
+
+def remove_worktree(project_root: Path, worktree_path: Path) -> None:
+    try:
+        subprocess.run(
+            ["git", "worktree", "remove", "--force", str(worktree_path.as_posix())],
+            cwd=project_root.as_posix(),
+            check=True,
+            text=True,
+            encoding="utf-8",
+        )
+    except subprocess.CalledProcessError as e:
+        raise Exception(
+            f"Error occured while removing worktree in path {worktree_path}\n Error:\n {e.stderr}"
+        )
+
+
+def add_worktree_detached(ref: str, project_root: Path = Path(".")) -> Path:
+    temp_worktree: Path = project_root / SUBDIR_FOR_DIFFS / ref
+
+    if temp_worktree.exists():
+        remove_worktree(project_root, temp_worktree)
+
+    subprocess.run(
+        [
+            "git",
+            "worktree",
+            "add",
+            "-f",
+            "-q",
+            "--detach",
+            str(temp_worktree.as_posix()),
+            ref,
+        ],
+        cwd=project_root,
+        text=True,
+        check=True,
+        encoding="utf-8",
+    )
+
+    return temp_worktree
 
 
 def commit_exists_in_repo(ref: str, root_path: Path = Path(".")) -> bool:
