@@ -8,13 +8,13 @@ import xml.etree.ElementTree as ET
 from hypothesis import given
 import pytest
 
-from kigit.parser import Netlist, parse_netlist_from_xml
+from kigit.parser import Netlist, parse_netlist_from_xml, parse_components_from_xml
 
 from strategies import netlists
 
 
 def _to_xml(netlist: Netlist):
-    """ Serialize a parsed netlist back into XML for testing"""
+    """Serialize a parsed netlist back into XML for testing"""
 
     root = ET.Element("export")
     nets_el = ET.SubElement(root, "nets")
@@ -81,3 +81,13 @@ def test_parse_node_missing_attributes_normalize_to_empty_string():
     node = parse_netlist_from_xml(xml).nets[0].nodes[0]
     assert node.pintype == ""
     assert node.pin_function is None
+
+
+def test_parse_components_extracts_fields_and_drops_noise():
+    xml = open("tests/fixtures/ai1_sample_project_netlist.xml").read()
+    comps = parse_components_from_xml(xml)
+    u1 = next(c for c in comps if c.ref == "U1")
+    assert u1.value == "LT1762"
+    assert u1.footprint.startswith("Package_SO:MSOP-8")
+    names = {n for n, _ in u1.properties}
+    assert "Sheetname" not in names and "ki_keywords" not in names

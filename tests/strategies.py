@@ -10,16 +10,28 @@ Small value sets are used on purpose to reduce complexity when reviewing errors
 
 import hypothesis.strategies as st
 
-from kigit.parser import Node, Net, Netlist
+from kigit.parser import Node, Net, Netlist, Component
 
 REFS = st.sampled_from(["R1", "R2", "C1", "U1", "U2", "J1"])
 PINS = st.sampled_from(["1", "2", "3", "4"])
 PINTYPES = st.sampled_from(["input", "output", "passive", "power_in", "bidirectional"])
 PIN_FUNCTIONS = st.one_of(st.none(), st.sampled_from(["GND", "VCC", "CLK_1", "DATA_2"]))
 NET_CLASSES = st.sampled_from(["Default", "Power", "HighSpeed"])
-
-# Deliberately exclude "unconnected-" prefixes; filtering of unconnected nets is covered in NETLISTS_WITH_UNCONNECTED
 NET_NAMES = st.sampled_from(["GND", "VCC", "/SDA", "/SCL", "Net-1", "CLK", "D+", "D-"])
+COMPONENT_REFS = st.sampled_from(["R1", "C1", "U1", "J1", "Q1", "L1"])
+COMPONENT_VALUES = st.sampled_from(["10k", "100nF", "1uF", "LT1762", "TL072"])
+FOOTPRINTS = st.sampled_from(
+    ["Resistor_SMD:R_0402", "Capacitor_SMD:C_0603", "Package_SO:SOIC-8", ""]
+)
+LIBS = st.sampled_from(["Device", "Regulator_Linear", ""])
+PARTS = st.sampled_from(["R", "C", "LT1762", ""])
+SHEETS = st.sampled_from(["/", "/USB/", "/Power/"])
+COMPONENT_UUIDS = st.sampled_from(["u1", "u2", "u3", "u4", "u5"])
+PROPERTY_NAMES = st.sampled_from(
+    ["Manufacturer Part Number", "Tolerance", "exclude_from_bom", "LCSC", "Author"]
+)
+PROPERTY_VALUES = st.sampled_from(["1%", "TI", "C123", "", "Yes"])
+
 
 nodes = st.builds(
     Node, ref=REFS, pin=PINS, pin_function=PIN_FUNCTIONS, pintype=PINTYPES
@@ -33,6 +45,28 @@ single_nets = st.builds(
     name=NET_NAMES,
     net_class=NET_CLASSES,
     nodes=node_tuples,
+)
+
+component_properties = st.lists(
+    st.tuples(PROPERTY_NAMES, PROPERTY_VALUES), max_size=3
+).map(lambda pairs: tuple(sorted(dict(pairs).items())))
+
+components = st.builds(
+    Component,
+    ref=COMPONENT_REFS,
+    value=COMPONENT_VALUES,
+    footprint=FOOTPRINTS,
+    datasheet=st.just(""),
+    description=st.just(""),
+    lib=LIBS,
+    part=PARTS,
+    sheet=SHEETS,
+    uuid=COMPONENT_UUIDS,
+    properties=component_properties,
+)
+
+component_tuples = st.lists(components, max_size=5, unique_by=lambda c: c.uuid).map(
+    tuple
 )
 
 

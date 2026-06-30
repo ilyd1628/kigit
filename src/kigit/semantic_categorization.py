@@ -3,7 +3,7 @@
 # Licensed under the MIT License.
 # See the LICENSE file in the project root for full license information.
 
-from kigit.parser import Net
+from kigit.parser import Net, Component
 
 CRITICAL_NET_NAMES = {"GND", "VCC", "+3V3", "+5V", "+24V", "VIN"}
 POWER_NAME_FRAGMENTS = ("VCC", "3V3", "5V", "24V", "VIN")
@@ -11,6 +11,63 @@ HIGH_SPEED_KEYWORDS = {"CLK", "CLOCK", "SPI", "USB", "I2C", "UART", "TX", "RX"}
 
 MEDIUM_CONNECTIVITY_THRESHOLD = 5
 HIGH_CONNECTIVITY_THRESHOLD = 10
+
+
+def _normalize_field_name(name: str) -> str:
+    """Unify separators/case so property-name variants map to one bucket key."""
+    return name.replace("_", " ").replace("-", " ").lower().strip()
+
+
+SOURCING_FIELDS = {
+    _normalize_field_name(n)
+    for n in (
+        "Manufacturer",
+        "Manufacturer Part Number",
+        "Manufacturer1 Part Number",
+        "MPN",
+        "Part Number",
+        "P/N",
+        "LCSC",
+        "LCSC Part",
+        "Mouser Part Number",
+        "Arrow Part Number",
+        "Digikey Part Number",
+        "SCEM",
+    )
+}
+ELECTRICAL_FIELDS = {
+    _normalize_field_name(n)
+    for n in (
+        "Tolerance",
+        "Voltage",
+        "Power",
+        "TC",
+        "Current",
+        "Frequency",
+    )
+}
+FITMENT_FIELDS = {
+    _normalize_field_name(n)
+    for n in (
+        "dnp",
+        "dni",
+        "exclude_from_bom",
+        "exclude_from_board",
+        "Mounted",
+        "Populate",
+    )
+}
+
+
+def _is_do_not_populate(component: Component) -> bool:
+    """True when a populate-style flag marks the part as not fitted."""
+    for name, value in component.properties:
+        n = _normalize_field_name(name)
+        if n in {"dnp", "dni", "exclude from bom", "exclude from board"}:
+            return True
+        if n in {"mounted", "populate"} and value.lower() in {"no", "false", "0"}:
+            return True
+    return False
 
 
 def _is_power_net(name: str) -> bool:
@@ -38,7 +95,7 @@ def classify_net_properties(net: Net) -> list[str]:
     if any(keyword in name for keyword in HIGH_SPEED_KEYWORDS):
         tags.append("high-speed-net")
 
-    #counts the nodes and compare if they have a high connectivity or a medium one.
+    # counts the nodes and compare if they have a high connectivity or a medium one.
     node_count = len(net.nodes)
     if node_count > HIGH_CONNECTIVITY_THRESHOLD:
         tags.append("high-connectivity")
@@ -78,4 +135,52 @@ def classify_change_impact(old: Net, new: Net, net_changes: dict | None) -> list
             if old_node.pintype != new_node.pintype:
                 tags.append("pin-type-changed")
 
+    return sorted(set(tags))
+
+
+def classify_component_properties(component: Component) -> list[str]:
+    """Describe the *nature* of a component (passive, connector, active, DNP, multi-unit)."""
+    tags: list[str] = []
+    prefix = "".join(c for c in component.ref if c.isalpha()).upper()
+
+    if prefix in {"R", "C", "L"}:
+        tags.append("passive")
+    if prefix in {"J", "P", "CN", "X"}:
+        tags.append("connector")
+    if prefix in {"U", "IC", "Q", "D"}:
+        tags.append("active")
+    if _is_do_not_populate(component):
+        tags.append("do-not-populate")
+    if " " in component.uuid:
+        tags.append("multi-unit")
+
+    return sorted(set(tags))
+
+
+def classify_component_change_impact(changed_field_names: tuple[str, ...]) -> list[str]:
+    """Describe the *meaning* of a component change from the names of its changed fields."""
+    tags: list[str] = []
+    for name in changed_field_names:
+        if name == "value":
+            tags.append("value-change")
+        elif name == "footprint":
+            tags.append("footprint-change")
+        elif name == "ref":
+            tags.append("reference-change")
+        elif name in {"lib", "part"}:
+            tags.append("symbol-change")
+        elif name in {"datasheet", "description"}:
+            tags.append("documentation-change")
+        elif name == "sheet":
+            tags.append("sheet-moved")
+        else:
+            n = _normalize_field_name(name)
+            if n in FITMENT_FIELDS:
+                tags.append("fitment-change")
+            elif n in SOURCING_FIELDS:
+                tags.append("sourcing-change")
+            elif n in ELECTRICAL_FIELDS:
+                tags.append("electrical-spec-change")
+            else:
+                tags.append("metadata-change")
     return sorted(set(tags))
