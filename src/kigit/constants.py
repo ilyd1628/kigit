@@ -23,3 +23,19 @@ STATUS_MESSAGES = {
     "KICAD_NOT_FOUND_MESSAGE": "Couldn't find KiCad on your system. KiCad is required for this tool to work.",
     "NO_CHANGES_TO_SHOW_MESSAGE": "No semantically meaningful changes to show.\n\n (Hint: only added, removed, changed and renamed items are shown (i.e. code changes are discarded.))",
 }
+
+IGNORED_COMPONENT_PROPERTIES = frozenset(
+    {
+        "Sheetname",
+        "Sheetfile",
+        "ki_keywords",
+        "ki_fp_filters",
+        "ki_description",
+        "ki_locked",
+        "Reference",
+        "Value",
+        "Footprint",
+        "Datasheet",
+        "Description",
+    }
+)

@@ -23,7 +23,7 @@ from kigit.file_processor import process_sch_file
 from kigit.health_checker import verify_dependencies
 from kigit.logger import configure_logger, get_logger
 from kigit.message_printer import print_message
-from kigit.output_generator import generate_output
+from kigit.output_generator import generate_project_output
 
 logger = get_logger()
 
@@ -150,7 +150,8 @@ def diff(
             c1_ref, c2_ref, schematics_file_path, search_depth
         )
 
-        print_message(generate_output(netlist_diff, verbose), type="Override")
+        project_diff = process_sch_file(c1_ref, c2_ref, schematics_file_path)
+        print_message(generate_project_output(project_diff, verbose), type="Override")
 
     # error messages
     except typer.Exit as e:

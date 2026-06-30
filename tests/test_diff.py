@@ -8,9 +8,15 @@ Right now there are no good fixtures available, so for testing invariants are us
 """
 
 from hypothesis import assume, given
+from dataclasses import replace
 
-from kigit.diff import compare_node_lists, diff_netlists, get_net_changes
-from kigit.parser import Net, Netlist
+from kigit.diff import (
+    compare_node_lists,
+    diff_netlists,
+    get_net_changes,
+    diff_components,
+)
+from kigit.parser import Net, Netlist, Component
 
 from strategies import (
     changed_names,
@@ -20,6 +26,36 @@ from strategies import (
     nodes,
     single_nets,
 )
+
+
+def _c(uuid: str, **over) -> Component:
+    base = Component(
+        ref="R1",
+        value="10k",
+        footprint="fp",
+        datasheet="",
+        description="",
+        lib="Device",
+        part="R",
+        sheet="/",
+        uuid=uuid,
+        properties=(),
+    )
+    return replace(base, **over)
+
+
+def test_value_change_is_tagged():
+    old = (_c("u1"),)
+    new = (_c("u1", value="22k"),)
+    diff = diff_components(old, new)
+    assert len(diff.changed) == 1
+    assert "value-change" in diff.changed[0].impact_tags
+
+
+def test_identical_components_produce_no_diff():
+    same = (_c("u1"),)
+    d = diff_components(same, same)
+    assert not d.added and not d.removed and not d.changed
 
 
 @given(netlists())

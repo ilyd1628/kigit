@@ -1086,12 +1086,6 @@
 		(uuid "5b07a579-dddd-4ab1-8bee-3038751df10b")
 	)
 	(junction
-		(at 120.65 88.9)
-		(diameter 0)
-		(color 0 0 0 0)
-		(uuid "780095db-3776-4527-9f2c-87797e191b92")
-	)
-	(junction
 		(at 179.07 95.25)
 		(diameter 0)
 		(color 0 0 0 0)
@@ -1195,7 +1189,7 @@
 	)
 	(wire
 		(pts
-			(xy 120.65 88.9) (xy 120.65 90.17)
+			(xy 120.65 83.82) (xy 120.65 90.17)
 		)
 		(stroke
 			(width 0)
@@ -1225,16 +1219,6 @@
 	)
 	(wire
 		(pts
-			(xy 120.65 83.82) (xy 120.65 88.9)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "780e10dc-ecf1-48d5-9dd5-2e2614ce6d61")
-	)
-	(wire
-		(pts
 			(xy 120.65 90.17) (xy 125.73 90.17)
 		)
 		(stroke
@@ -1242,16 +1226,6 @@
 			(type default)
 		)
 		(uuid "8520b8d3-c4dc-4bc1-9558-b033052e2aba")
-	)
-	(wire
-		(pts
-			(xy 104.14 88.9) (xy 120.65 88.9)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "8555a600-58ca-4b27-95b0-08acac1aad79")
 	)
 	(wire
 		(pts
@@ -1445,7 +1419,7 @@
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "3212dd4d-2a59-4399-8308-80632717a366")
-		(property "Reference" "R3"
+		(property "Reference" "R4"
 			(at 181.61 90.1699 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -1509,7 +1483,7 @@
 		(instances
 			(project "my_project"
 				(path "/f035c44c-d15b-493a-bad8-a99c418b3e14"
-					(reference "R3")
+					(reference "R4")
 					(unit 1)
 				)
 			)
@@ -1670,7 +1644,7 @@
 				)
 			)
 		)
-	)	
+	)
 	(symbol
 		(lib_id "Regulator_Linear:LT1762")
 		(at 135.89 95.25 0)
@@ -1781,7 +1755,7 @@
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "96e5de15-63ac-4bba-8a92-edc2a95a6590")
-		(property "Reference" "R1"
+		(property "Reference" "R14"
 			(at 171.45 90.1699 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -1792,7 +1766,7 @@
 				(justify left)
 			)
 		)
-		(property "Value" "33k"
+		(property "Value" "32k"
 			(at 171.45 92.7099 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -1845,7 +1819,7 @@
 		(instances
 			(project "my_project"
 				(path "/f035c44c-d15b-493a-bad8-a99c418b3e14"
-					(reference "R1")
+					(reference "R14")
 					(unit 1)
 				)
 			)

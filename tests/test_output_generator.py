@@ -7,14 +7,23 @@ import re
 
 from hypothesis import given
 
-from kigit.diff import NetlistDiff, diff_netlists
-from kigit.output_generator import generate_output
+from kigit.diff import (
+    NetlistDiff,
+    NetRename,
+    ProjectDiff,
+    diff_netlists,
+    diff_components,
+)
+from kigit.output_generator import (
+    generate_output,
+    generate_project_output,
+    generate_schematic_output,
+)
 from kigit.parser import Net
 from kigit.constants import STATUS_MESSAGES
-from kigit.diff import NetRename
 from kigit.parser import Node
 
-from strategies import netlists
+from strategies import netlists, component_tuples
 
 _re_ANSI = re.compile(r"\x1b\[[0-9;]*m")
 
@@ -172,3 +181,20 @@ def test_renamed_section_coexists_with_other_sections():
     assert "Added Nets:" in out
     assert "Renamed Nets:" in out
     assert "'X' -> 'Y'" in out
+
+
+@given(component_tuples, component_tuples)
+def test_generate_schematic_output_is_total(old, new):
+    diff = diff_components(old, new)
+    assert isinstance(generate_schematic_output(diff, verbose=False), str)
+    assert isinstance(generate_schematic_output(diff, verbose=True), str)
+
+
+@given(netlists(), netlists(), component_tuples, component_tuples)
+def test_generate_project_output_is_total(old_nets, new_nets, old_comps, new_comps):
+    project = ProjectDiff(
+        netlist=diff_netlists(old_nets, new_nets),
+        schematic=diff_components(old_comps, new_comps),
+    )
+    assert isinstance(generate_project_output(project, verbose=False), str)
+    assert isinstance(generate_project_output(project, verbose=True), str)

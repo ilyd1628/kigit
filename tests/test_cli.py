@@ -11,12 +11,12 @@ import pytest
 
 import kigit.cli as cli
 from kigit.argument_validators import commit_ref_callback
-from kigit.diff import NetlistDiff
+from kigit.diff import NetlistDiff, SchematicDiff, ProjectDiff
 from kigit.file_ops import cleanup_temp_data, find_project_files
 from kigit.file_processor import process_sch_file
 from kigit.git_operations import commit_exists_in_repo
 from kigit.health_checker import verify_dependencies
-from kigit.output_generator import generate_output
+from kigit.output_generator import generate_output, generate_project_output
 
 runner = CliRunner()
 
@@ -44,15 +44,20 @@ def _mock_happy_path(monkeypatch, output="DIFF-OUTPUT"):
     monkeypatch.setattr(
         cli,
         process_sch_file.__name__,
-        lambda a, b, c: NetlistDiff(
-            added=frozenset([]),
-            removed=frozenset([]),
-            changed=frozenset([]),
-            renamed=frozenset([]),
+        lambda a, b, c: ProjectDiff(
+            netlist=NetlistDiff(
+                added=frozenset(),
+                removed=frozenset(),
+                changed=frozenset(),
+                renamed=frozenset(),
+            ),
+            schematic=SchematicDiff(added=(), removed=(), changed=()),
         ),
     )
 
-    monkeypatch.setattr(cli, generate_output.__name__, lambda diff, verbose: output)
+    monkeypatch.setattr(
+        cli, generate_project_output.__name__, lambda diff, verbose: output
+    )
     monkeypatch.setattr(cli, cleanup_temp_data.__name__, lambda: None)
 
 

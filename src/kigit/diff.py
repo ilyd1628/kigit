@@ -4,8 +4,24 @@
 # See the LICENSE file in the project root for full license information.
 
 from dataclasses import dataclass
-from kigit.parser import Net, Node
-from kigit.semantic_categorization import classify_change_impact
+from collections import defaultdict
+from kigit.parser import Net, Node, Component, Netlist
+from kigit.semantic_categorization import (
+    classify_change_impact,
+    classify_component_change_impact,
+)
+
+
+_COMPONENT_FIELDS: tuple[str, ...] = (
+    "ref",
+    "value",
+    "footprint",
+    "datasheet",
+    "description",
+    "lib",
+    "part",
+    "sheet",
+)
 
 
 @dataclass(frozen=True)
@@ -33,6 +49,51 @@ class NetlistDiff:
     removed: frozenset[Net]
     changed: frozenset[NetDiff]
     renamed: frozenset[NetRename]
+
+
+@dataclass(frozen=True)
+class ComponentFieldChange:
+    """A single changed attribute or property of a component."""
+
+    field: str
+    old: str
+    new: str
+
+
+@dataclass(frozen=True)
+class ComponentDiff:
+    """Old and new version of a changed component plus its field-level changes."""
+
+    old: Component
+    new: Component
+    changes: tuple[ComponentFieldChange, ...]
+    impact_tags: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class ComponentRename:
+    """A component whose reference designator changed but which is otherwise the same part."""
+
+    old: Component
+    new: Component
+
+
+@dataclass(frozen=True)
+class SchematicDiff:
+    """Added, removed and changed components."""
+
+    added: tuple[Component, ...]
+    removed: tuple[Component, ...]
+    changed: tuple[ComponentDiff, ...]
+    renamed: tuple[ComponentRename, ...] = ()
+
+
+@dataclass(frozen=True)
+class ProjectDiff:
+    """Everything kigit knows about the difference between two project states."""
+
+    netlist: NetlistDiff
+    schematic: SchematicDiff
 
 
 def _match_renames(removed, added):
@@ -63,8 +124,39 @@ def _match_renames(removed, added):
     return frozenset(renames), leftover_removed, leftover_added
 
 
-def diff_netlists(old, new):
-    """Returns the netlist of differences of old and new nets."""
+def _is_unconnected(net):
+    """Looks if a net is not connected."""
+    return net.name.startswith("unconnected-")
+
+
+def _apply_ref_renames_to_netlist(netlist: Netlist, rename_map: dict) -> Netlist:
+    """Rewrite node refs of renamed components so a pure rename isn't read as a net change."""
+    if not rename_map:
+        return netlist
+    renamed_nets = []
+    for net in netlist.nets:
+        nodes = tuple(
+            Node(
+                ref=rename_map.get(node.ref, node.ref),
+                pin=node.pin,
+                pin_function=node.pin_function,
+                pintype=node.pintype,
+            )
+            for node in net.nodes
+        )
+        renamed_nets.append(
+            Net(code=net.code, name=net.name, net_class=net.net_class, nodes=nodes)
+        )
+    return Netlist(nets=tuple(renamed_nets))
+
+
+def diff_netlists(old, new, rename_map=None):
+    """Returns the netlist of differences of old and new nets.
+
+    `rename_map` maps old->new reference designators of components detected as renamed,
+    so a rename does not surface as spurious node add/remove on the nets it touches.
+    """
+    old = _apply_ref_renames_to_netlist(old, rename_map or {})
     old_nets = {n.name: n for n in old.nets if not _is_unconnected(n)}
     new_nets = {n.name: n for n in new.nets if not _is_unconnected(n)}
 
@@ -90,11 +182,6 @@ def diff_netlists(old, new):
     return NetlistDiff(
         added=added, removed=removed, changed=frozenset(changed), renamed=renamed
     )
-
-
-def _is_unconnected(net):
-    """Looks if a net is not connected."""
-    return net.name.startswith("unconnected-")
 
 
 def get_net_changes(old: Net, new: Net) -> dict | None:
@@ -136,3 +223,112 @@ def compare_node_lists(
             if old_dict[key] != new_dict[key]
         ],
     }
+
+
+def get_component_changes(
+    old: Component, new: Component
+) -> tuple[ComponentFieldChange, ...]:
+    """Return every attribute or property that differs between two components."""
+    changes: list[ComponentFieldChange] = []
+
+    for field_name in _COMPONENT_FIELDS:
+        old_value = getattr(old, field_name)
+        new_value = getattr(new, field_name)
+        if old_value != new_value:
+            changes.append(ComponentFieldChange(field_name, old_value, new_value))
+
+    old_props = dict(old.properties)
+    new_props = dict(new.properties)
+    for name in sorted(old_props.keys() | new_props.keys()):
+        old_value = old_props.get(name, "")
+        new_value = new_props.get(name, "")
+        if old_value != new_value:
+            changes.append(ComponentFieldChange(name, old_value, new_value))
+
+    return tuple(changes)
+
+
+def diff_components(
+    old: tuple[Component, ...], new: tuple[Component, ...]
+) -> SchematicDiff:
+    """Compare two component collections, keyed by UUID so re-annotation survives."""
+    old_map = {c.uuid: c for c in old}
+    new_map = {c.uuid: c for c in new}
+
+    removed = tuple(old_map[u] for u in sorted(old_map.keys() - new_map.keys()))
+    added = tuple(new_map[u] for u in sorted(new_map.keys() - old_map.keys()))
+
+    changed: list[ComponentDiff] = []
+    for uuid in sorted(old_map.keys() & new_map.keys()):
+        old_c, new_c = old_map[uuid], new_map[uuid]
+        field_changes = get_component_changes(old_c, new_c)
+        if not field_changes:
+            continue
+        impact_tags = tuple(
+            classify_component_change_impact(tuple(fc.field for fc in field_changes))
+        )
+        changed.append(
+            ComponentDiff(
+                old=old_c, new=new_c, changes=field_changes, impact_tags=impact_tags
+            )
+        )
+
+    # Case A - a pure rename.
+    uuid_stable_renames = tuple(
+        ComponentRename(old=cd.old, new=cd.new)
+        for cd in changed
+        if tuple(fc.field for fc in cd.changes) == ("ref",)
+    )
+    changed = [cd for cd in changed if tuple(fc.field for fc in cd.changes) != ("ref",)]
+
+    # Case B - UUID churned (delete + recreate).
+    churn_renames, removed, added = _match_component_renames(removed, added)
+
+    return SchematicDiff(
+        added=added,
+        removed=removed,
+        changed=tuple(changed),
+        renamed=uuid_stable_renames + churn_renames,
+    )
+
+
+def _component_identity_signature(component: Component) -> tuple:
+    """Fingerprint that survives a pure reference-designator rename.
+
+    Excludes `ref` (the field that changes) and `uuid` (which churns on delete+recreate).
+    """
+    return (
+        component.value,
+        component.footprint,
+        component.lib,
+        component.part,
+        component.sheet,
+    )
+
+
+def _match_component_renames(removed, added):
+    """Pair leftover removed+added components 1:1 by identity signature.
+
+    Only an unambiguous match (exactly one candidate each side) becomes a rename, so two
+    identical parts are never mis-paired. Returns renames plus the still-genuine add/remove.
+    """
+    removed_by_sig = defaultdict(list)
+    for component in removed:
+        removed_by_sig[_component_identity_signature(component)].append(component)
+    added_by_sig = defaultdict(list)
+    for component in added:
+        added_by_sig[_component_identity_signature(component)].append(component)
+
+    renames = []
+    matched_old, matched_new = set(), set()
+    for signature, olds in removed_by_sig.items():
+        news = added_by_sig.get(signature, [])
+        if len(olds) == 1 and len(news) == 1 and olds[0].ref != news[0].ref:
+            renames.append(ComponentRename(old=olds[0], new=news[0]))
+            matched_old.add(olds[0].uuid)
+            matched_new.add(news[0].uuid)
+
+    leftover_removed = tuple(c for c in removed if c.uuid not in matched_old)
+    leftover_added = tuple(c for c in added if c.uuid not in matched_new)
+
+    return tuple(renames), leftover_removed, leftover_added

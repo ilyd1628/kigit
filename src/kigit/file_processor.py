@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from kigit.diff import diff_netlists
+from kigit.diff import diff_netlists, diff_components, ProjectDiff
 from kigit.extractor import export_netlist
 from kigit.file_ops import find_project_files
 from kigit.git_operations import add_worktree_detached
@@ -26,7 +26,6 @@ def process_sch_file(
     c1_netlist_xml = export_netlist(c1_sch_path)
     c1_netlist = parse_netlist_from_xml(c1_netlist_xml)
 
-    # if the second file is none it takes the other path, else it gets the reference.
     if c2_ref is None:
         c2_sch_path = schematics_file_path
     else:
@@ -41,8 +40,14 @@ def process_sch_file(
         if not c2_sch_path:
             raise Exception("Schematics file wasn't found in the detached work tree!")
 
-    # builds and parses xml through the KiCad cli of the sch.
-    c2_netlist_xml = export_netlist(c2_sch_path)
-    c2_netlist = parse_netlist_from_xml(c2_netlist_xml)
+    # Component diff first: its renames feed the netlist diff so a renamed component
+    # does not read as spurious node add/remove on every net it touches.
+    schematic_diff = diff_components(
+        parse_components_from_xml(c1_xml), parse_components_from_xml(c2_xml)
+    )
+    rename_map = {r.old.ref: r.new.ref for r in schematic_diff.renamed}
 
-    return diff_netlists(c1_netlist, c2_netlist)
+    netlist_diff = diff_netlists(
+        parse_netlist_from_xml(c1_xml), parse_netlist_from_xml(c2_xml), rename_map
+    )
+    return ProjectDiff(netlist=netlist_diff, schematic=schematic_diff)
