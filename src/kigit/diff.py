@@ -5,7 +5,7 @@
 
 from dataclasses import dataclass
 from collections import defaultdict
-from kigit.parser import Net, Node, Component, Netlist
+from kigit.schematics_parser import Net, Node, Component, Netlist
 from kigit.semantic_categorization import (
     classify_change_impact,
     classify_component_change_impact,

@@ -3,23 +3,21 @@
 # Licensed under the MIT License.
 # See the LICENSE file in the project root for full license information.
 
+import pytest
 from hypothesis import assume, given
 from hypothesis import strategies as st
-import pytest
-from kigit.diff import ComponentFieldChange
-from kigit.semantic_categorization import classify_component_change_impact
+from strategies import nodes, single_nets
 
 from kigit.diff import get_net_changes
-from kigit.parser import Net, Node
+from kigit.schematics_parser import Net, Node
 from kigit.semantic_categorization import (
     HIGH_SPEED_KEYWORDS,
-    classify_change_impact,
-    classify_net_properties,
     _is_critical_net,
     _is_power_net,
+    classify_change_impact,
+    classify_component_change_impact,
+    classify_net_properties,
 )
-
-from strategies import nodes, single_nets
 
 PROPERTY_TAGS = {
     "critical-net",

@@ -3,23 +3,25 @@
 # Licensed under the MIT License.
 # See the LICENSE file in the project root for full license information.
 
-import typer
 from typing import Optional
-from kigit.parser import Node, Net, Component
+
+import typer
+
+from kigit.constants import STATUS_MESSAGES
 from kigit.diff import (
-    NetRename,
-    NetlistDiff,
-    get_net_changes,
-    NetDiff,
-    SchematicDiff,
     ComponentDiff,
     ComponentRename,
+    NetDiff,
+    NetlistDiff,
+    NetRename,
     ProjectDiff,
+    SchematicDiff,
+    get_net_changes,
 )
-from kigit.constants import STATUS_MESSAGES
+from kigit.schematics_parser import Component, Net, Node
 from kigit.semantic_categorization import (
-    classify_net_properties,
     classify_component_properties,
+    classify_net_properties,
 )
 
 SECTION_SEPARATOR = "========================================="

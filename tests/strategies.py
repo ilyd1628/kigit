@@ -10,7 +10,7 @@ Small value sets are used on purpose to reduce complexity when reviewing errors
 
 import hypothesis.strategies as st
 
-from kigit.parser import Node, Net, Netlist, Component
+from kigit.schematics_parser import Node, Net, Netlist, Component
 
 REFS = st.sampled_from(["R1", "R2", "C1", "U1", "U2", "J1"])
 PINS = st.sampled_from(["1", "2", "3", "4"])

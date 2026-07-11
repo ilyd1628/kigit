@@ -1,12 +1,12 @@
 from pathlib import Path
 
-from kigit.diff import diff_netlists, diff_components, ProjectDiff
+from kigit.diff import ProjectDiff, diff_components, diff_netlists
 from kigit.extractor import export_netlist
 from kigit.file_ops import find_project_files
 from kigit.git_operations import add_worktree_detached
 
 # `from kigit.output_generator import NetlistDiff
-from kigit.parser import parse_netlist_from_xml, parse_components_from_xml
+from kigit.schematics_parser import parse_components_from_xml, parse_netlist_from_xml
 
 
 def process_sch_file(
@@ -42,7 +42,6 @@ def process_sch_file(
             raise Exception("Schematics file wasn't found in the detached work tree!")
 
     c2_netlist_xml = export_netlist(c2_sch_path)
-    # c2_netlist = parse_netlist_from_xml(c2_netlist_xml)
 
     # Component diff first: its renames feed the netlist diff so a renamed component
     # does not read as spurious node add/remove on every net it touches.
@@ -50,6 +49,7 @@ def process_sch_file(
         parse_components_from_xml(c1_netlist_xml),
         parse_components_from_xml(c2_netlist_xml),
     )
+
     rename_map = {r.old.ref: r.new.ref for r in schematic_diff.renamed}
 
     netlist_diff = diff_netlists(

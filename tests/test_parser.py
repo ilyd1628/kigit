@@ -8,7 +8,7 @@ import xml.etree.ElementTree as ET
 from hypothesis import given
 import pytest
 
-from kigit.parser import Netlist, parse_netlist_from_xml, parse_components_from_xml
+from kigit.schematics_parser import Netlist, parse_netlist_from_xml, parse_components_from_xml
 
 from strategies import netlists
 

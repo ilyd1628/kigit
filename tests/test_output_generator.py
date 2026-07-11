@@ -6,24 +6,22 @@
 import re
 
 from hypothesis import given
+from strategies import component_tuples, netlists
 
+from kigit.constants import STATUS_MESSAGES
 from kigit.diff import (
     NetlistDiff,
     NetRename,
     ProjectDiff,
-    diff_netlists,
     diff_components,
+    diff_netlists,
 )
 from kigit.output_generator import (
     generate_output,
     generate_project_output,
     generate_schematic_output,
 )
-from kigit.parser import Net
-from kigit.constants import STATUS_MESSAGES
-from kigit.parser import Node
-
-from strategies import netlists, component_tuples
+from kigit.schematics_parser import Net, Node
 
 _re_ANSI = re.compile(r"\x1b\[[0-9;]*m")
 

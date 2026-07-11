@@ -16,7 +16,7 @@ from kigit.diff import (
     get_net_changes,
     diff_components,
 )
-from kigit.parser import Net, Netlist, Component
+from kigit.schematics_parser import Net, Netlist, Component
 
 from strategies import (
     changed_names,

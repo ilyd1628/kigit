@@ -91,7 +91,6 @@ def parse_netlist_from_xml(xml: str) -> Netlist:
     # returns a Netlist created from a tuple of the nets list.
     return Netlist(nets=tuple(nets))
 
-
 def parse_components_from_xml(xml: str) -> tuple["Component", ...]:
     """Parses the <components> section of a KiCad netlist XML independently of nets."""
     root = ET.fromstring(xml)
