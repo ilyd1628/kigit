@@ -44,7 +44,7 @@ def _mock_happy_path(monkeypatch, output="DIFF-OUTPUT"):
     monkeypatch.setattr(
         cli,
         process_sch_file.__name__,
-        lambda a, b, c: ProjectDiff(
+        lambda *a, **k: ProjectDiff(
             netlist=NetlistDiff(
                 added=frozenset(),
                 removed=frozenset(),
@@ -58,7 +58,7 @@ def _mock_happy_path(monkeypatch, output="DIFF-OUTPUT"):
     monkeypatch.setattr(
         cli, generate_project_output.__name__, lambda diff, verbose: output
     )
-    monkeypatch.setattr(cli, cleanup_temp_data.__name__, lambda: None)
+    monkeypatch.setattr(cli, cleanup_temp_data.__name__, lambda *a, **k: None)
 
 
 def test_version_prints_package_version(monkeypatch):
@@ -98,7 +98,7 @@ def test_diff_passes_both_refs_when_given(monkeypatch):
     monkeypatch.setattr(
         cli,
         process_sch_file.__name__,
-        lambda a, b, c: (
+        lambda a, b, c, d: (
             refs.append(a)
             or refs.append(b)
             or NetlistDiff(
@@ -142,7 +142,7 @@ def test_diff_always_cleans_up_temp_data(monkeypatch):
     monkeypatch.setattr(cli, verify_dependencies.__name__, lambda *a, **k: True)
     monkeypatch.setattr(cli, find_project_files.__name__, lambda *a, **k: None)
     monkeypatch.setattr(
-        cli, cleanup_temp_data.__name__, lambda: calls.update(n=calls["n"] + 1)
+        cli, cleanup_temp_data.__name__, lambda *a, **k: calls.update(n=calls["n"] + 1)
     )
     runner.invoke(cli.app, ["diff"])
     assert calls["n"] == 1
