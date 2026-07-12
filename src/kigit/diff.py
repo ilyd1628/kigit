@@ -3,6 +3,7 @@
 # Licensed under the MIT License.
 # See the LICENSE file in the project root for full license information.
 
+import re
 from dataclasses import dataclass
 from collections import defaultdict
 from kigit.parser import Net, Node, Component, Netlist
@@ -129,6 +130,13 @@ def _is_unconnected(net):
     return net.name.startswith("unconnected-")
 
 
+def _apply_ref_renames_to_net_name(name: str, rename_map: dict) -> str:
+    """Rewrite a KiCad auto-generated net name that embeds a renamed component ref."""
+    for old_ref, new_ref in rename_map.items():
+        name = re.sub(r"\(" + re.escape(old_ref) + r"-", "(" + new_ref + "-", name)
+    return name
+
+
 def _apply_ref_renames_to_netlist(netlist: Netlist, rename_map: dict) -> Netlist:
     """Rewrite node refs of renamed components so a pure rename isn't read as a net change."""
     if not rename_map:
@@ -145,7 +153,12 @@ def _apply_ref_renames_to_netlist(netlist: Netlist, rename_map: dict) -> Netlist
             for node in net.nodes
         )
         renamed_nets.append(
-            Net(code=net.code, name=net.name, net_class=net.net_class, nodes=nodes)
+            Net(
+                code=net.code,
+                name=_apply_ref_renames_to_net_name(net.name, rename_map),
+                net_class=net.net_class,
+                nodes=nodes,
+            )
         )
     return Netlist(nets=tuple(renamed_nets))
 
