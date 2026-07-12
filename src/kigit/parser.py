@@ -3,6 +3,8 @@
 # Licensed under the MIT License.
 # See the LICENSE file in the project root for full license information.
 
+import csv
+import io
 from dataclasses import dataclass, field
 from typing import Optional
 import xml.etree.ElementTree as ET
@@ -54,6 +56,22 @@ class Netlist:
     """A collection of Nets."""
 
     nets: tuple["Net", ...]
+
+
+@dataclass(frozen=True)
+class Placement:
+    """A component's physical placement on the board, from the position (pick-and-place) file.
+
+    `x`, `y` are in millimetres, `rotation` in degrees, `side` is 'top' or 'bottom'.
+    """
+
+    ref: str
+    val: str
+    package: str
+    x: float
+    y: float
+    rotation: float
+    side: str
 
 
 def parse_netlist_from_xml(xml: str) -> Netlist:
@@ -141,3 +159,36 @@ def parse_components_from_xml(xml: str) -> tuple["Component", ...]:
         )
 
     return tuple(components)
+
+
+def _to_float(value: str | None) -> float:
+    """Parse a coordinate/angle cell; blank cells (a missing column) read as 0.0."""
+    text = (value or "").strip()
+    return float(text) if text else 0.0
+
+
+def parse_placements_from_csv(csv_text: str) -> tuple["Placement", ...]:
+    """Parse a KiCad position (pick-and-place) CSV export into Placements.
+
+    Expects the header KiCad emits (`Ref, Val, Package, PosX, PosY, Rot, Side`) and reads
+    by column name via csv.DictReader, so column order does not matter. Rows without a Ref
+    (e.g. a trailing blank line) are skipped.
+    """
+    reader = csv.DictReader(io.StringIO(csv_text))
+    placements: list[Placement] = []
+    for row in reader:
+        ref = (row.get("Ref") or "").strip()
+        if not ref:
+            continue
+        placements.append(
+            Placement(
+                ref=ref,
+                val=(row.get("Val") or "").strip(),
+                package=(row.get("Package") or "").strip(),
+                x=_to_float(row.get("PosX")),
+                y=_to_float(row.get("PosY")),
+                rotation=_to_float(row.get("Rot")),
+                side=(row.get("Side") or "").strip().lower(),
+            )
+        )
+    return tuple(placements)

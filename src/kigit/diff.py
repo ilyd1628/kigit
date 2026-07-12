@@ -6,10 +6,11 @@
 import re
 from dataclasses import dataclass
 from collections import defaultdict
-from kigit.parser import Net, Node, Component, Netlist
+from kigit.parser import Net, Node, Component, Netlist, Placement
 from kigit.semantic_categorization import (
     classify_change_impact,
     classify_component_change_impact,
+    classify_placement_change_impact,
 )
 
 
@@ -90,11 +91,34 @@ class SchematicDiff:
 
 
 @dataclass(frozen=True)
+class PlacementChange:
+    """Old and new placement of a component whose position/rotation/side changed."""
+
+    old: Placement
+    new: Placement
+    impact_tags: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class PlacementDiff:
+    """Added, removed and (moved/rotated/flipped) placements from the position file."""
+
+    added: tuple[Placement, ...]
+    removed: tuple[Placement, ...]
+    changed: tuple[PlacementChange, ...]
+
+
+# Shared immutable default so a ProjectDiff built without a board (no PCB) still has a well-formed, empty placement section.
+_EMPTY_PLACEMENT_DIFF = PlacementDiff(added=(), removed=(), changed=())
+
+
+@dataclass(frozen=True)
 class ProjectDiff:
     """Everything kigit knows about the difference between two project states."""
 
     netlist: NetlistDiff
     schematic: SchematicDiff
+    placement: PlacementDiff = _EMPTY_PLACEMENT_DIFF
 
 
 def _match_renames(removed, added):
@@ -345,3 +369,36 @@ def _match_component_renames(removed, added):
     leftover_added = tuple(c for c in added if c.uuid not in matched_new)
 
     return tuple(renames), leftover_removed, leftover_added
+
+
+def diff_placements(
+    old: tuple[Placement, ...],
+    new: tuple[Placement, ...],
+    position_threshold: float,
+    rotation_threshold: float,
+) -> PlacementDiff:
+    """Compare two sets of board placements, keyed by reference designator.
+
+    A component present in both is reported as changed only when it moved past
+    `position_threshold`, rotated past `rotation_threshold`, or flipped sides - sub-threshold
+    jitter produces no tags and is dropped. Placements only in one side are added/removed.
+    """
+    old_map = {p.ref: p for p in old}
+    new_map = {p.ref: p for p in new}
+
+    removed = tuple(old_map[r] for r in sorted(old_map.keys() - new_map.keys()))
+    added = tuple(new_map[r] for r in sorted(new_map.keys() - old_map.keys()))
+
+    changed: list[PlacementChange] = []
+    for ref in sorted(old_map.keys() & new_map.keys()):
+        old_p, new_p = old_map[ref], new_map[ref]
+        impact_tags = tuple(
+            classify_placement_change_impact(
+                old_p, new_p, position_threshold, rotation_threshold
+            )
+        )
+        if not impact_tags:
+            continue
+        changed.append(PlacementChange(old=old_p, new=new_p, impact_tags=impact_tags))
+
+    return PlacementDiff(added=added, removed=removed, changed=tuple(changed))

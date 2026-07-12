@@ -15,8 +15,10 @@ from kigit.diff import (
     diff_netlists,
     get_net_changes,
     diff_components,
+    diff_placements,
 )
-from kigit.parser import Net, Netlist, Component
+from kigit.parser import Net, Netlist, Component, Placement
+from kigit.constants import POSITION_DELTA_MM, ROTATION_DELTA_DEG
 
 from strategies import (
     changed_names,
@@ -314,3 +316,73 @@ def test_compare_node_lists_detects_added_node(old, extra):
     assert extra in result["added"]
     assert {(n.ref, n.pin) for n in result["added"]} == {(extra.ref, extra.pin)}
     assert not result["removed"]
+
+
+def _p(ref: str, **over) -> Placement:
+    """Build a Placement with sensible defaults, overriding individual fields."""
+    base = Placement(
+        ref=ref, val="10k", package="R_0603", x=0.0, y=0.0, rotation=0.0, side="top"
+    )
+    return replace(base, **over)
+
+
+def _diff(old, new):
+    return diff_placements(old, new, POSITION_DELTA_MM, ROTATION_DELTA_DEG)
+
+
+def test_placement_move_beyond_threshold_is_tagged_moved():
+    """A shift larger than the position threshold is reported as component-moved."""
+    diff = _diff((_p("U1"),), (_p("U1", x=2.0),))
+    (change,) = diff.changed
+    assert change.new.ref == "U1"
+    assert "component-moved" in change.impact_tags
+
+
+def test_placement_rotation_is_tagged_rotated():
+    """A rotation change is reported as component-rotated."""
+    diff = _diff((_p("C1", rotation=0.0),), (_p("C1", rotation=90.0),))
+    (change,) = diff.changed
+    assert change.impact_tags == ("component-rotated",)
+
+
+def test_placement_side_flip_is_tagged_side_changed():
+    """A top<->bottom flip is reported as side-changed."""
+    diff = _diff((_p("J1", side="top"),), (_p("J1", side="bottom"),))
+    (change,) = diff.changed
+    assert change.impact_tags == ("side-changed",)
+
+
+def test_placement_within_threshold_reports_nothing():
+    """Sub-threshold jitter in position and rotation produces no change."""
+    old = (_p("R1", x=1.0, y=1.0, rotation=90.0),)
+    new = (
+        _p(
+            "R1",
+            x=1.0 + POSITION_DELTA_MM / 2,
+            y=1.0,
+            rotation=90.0 + ROTATION_DELTA_DEG / 2,
+        ),
+    )
+    diff = _diff(old, new)
+    assert diff.changed == ()
+    assert diff.added == () and diff.removed == ()
+
+
+def test_placement_added_and_removed_are_keyed_by_ref():
+    """A ref only on one side is reported as added or removed, not changed."""
+    diff = _diff((_p("U1"),), (_p("U2"),))
+    assert tuple(p.ref for p in diff.removed) == ("U1",)
+    assert tuple(p.ref for p in diff.added) == ("U2",)
+    assert diff.changed == ()
+
+
+def test_placement_flip_can_carry_multiple_tags():
+    """A flip that also moves and rotates carries all applicable tags."""
+    old = (_p("U1", x=0.0, rotation=0.0, side="top"),)
+    new = (_p("U1", x=5.0, rotation=180.0, side="bottom"),)
+    (change,) = _diff(old, new).changed
+    assert set(change.impact_tags) == {
+        "component-moved",
+        "component-rotated",
+        "side-changed",
+    }

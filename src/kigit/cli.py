@@ -113,6 +113,8 @@ def diff(
     """
     Summarizes differences between two KiCad project states in a structured and understandable way, filtering out noise from formatting, ordering, and tool-generated metadata.
 
+    Reports schematic (component) changes, netlist (connectivity) changes, and - when the project has a board file - [bold]placement[/bold] changes: components that were moved, rotated, or flipped to the other side of the board. Use [bold bright_green]--verbose[/bold bright_green] to see the per-item deltas.
+
     [deep_sky_blue1]Remarks:[/deep_sky_blue1]
     When omitting the second reference commit, the comparison will be done between the first reference commit (default: HEAD) and the file in the working directory.
     """

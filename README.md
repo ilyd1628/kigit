@@ -47,13 +47,23 @@ as `power-net`, `ground-net`, `critical-net`, `high-speed-net`, connectivity lev
 impact tags like `connectivity-increased`, `node-added`, or `pin-function-changed`.
 Purely cosmetic differences and unconnected (`unconnected-*`) nets are filtered out.
 
+When the project also has a board file (`.kicad_pcb`), `kigit diff` additionally reports
+**placement** changes by exporting each version's position (pick-and-place) file and
+comparing components by reference designator. It flags parts that were **moved** past a
+small threshold (`component-moved`), **rotated** (`component-rotated`), or **flipped** to
+the other side of the board (`side-changed`) — manual edits that are easy to miss in a
+text diff but matter for assembly and clearance. Sub-threshold jitter from rounding is
+ignored, and `--verbose` shows the exact position, rotation, and side deltas. Projects
+without a board file are unaffected.
+
 ### Not in scope yet
 
 To set expectations for 0.0.4, the following are **not** analyzed yet and are planned for
 later releases:
 
 - component **value** changes (e.g. a resistor going from 10k to 4.7k),
-- **PCB layout** (`.kicad_pcb`) changes,
+- full **PCB routing** (`.kicad_pcb`) — copper, traces, and zones (component
+  **placement** — position, rotation, and side — is now covered; see above),
 - further changes
 
 ---
@@ -197,11 +207,16 @@ search depth) and stops early with a clear message if any are invalid.
 2. **Retrieve** — for each requested Git reference, extract that version of the schematic
    with `git show <ref>:<path>` into a temporary working area.
 3. **Export** — run `kicad-cli sch export netlist --format kicadxml` on each version to
-   produce a netlist in KiCad XML.
+   produce a netlist in KiCad XML. When the project has a board file, also run
+   `kicad-cli pcb export pos --format csv --units mm` to produce the position
+   (pick-and-place) CSV.
 4. **Parse** — read the `<nets>` section into an immutable model of nets and their
-   nodes (component reference, pin, pin function, pin type).
+   nodes (component reference, pin, pin function, pin type), and parse the position CSV
+   into placements (reference, value, package, X, Y, rotation, side).
 5. **Diff** — compute added / removed / changed / renamed nets, ignoring net codes and
    `unconnected-*` nets, and detect renames by matching nets with identical connections.
+   When a board file is present, also diff placements by reference designator, flagging
+   moves past the position threshold, rotations, and side flips.
 6. **Classify & report** — tag each net and change with semantic categories and print a
    readable summary.
 

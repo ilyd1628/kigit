@@ -1,0 +1,5 @@
+Ref,Val,Package,PosX,PosY,Rot,Side
+"U1","LT1762","Package_SO:MSOP-8",12.0000,20.0000,0.0000,top
+"R1","10k","Resistor_SMD:R_0603",5.0000,5.0000,0.0000,top
+"C1","100nF","Capacitor_SMD:C_0402",8.0000,8.0000,180.0000,top
+"J1","Conn_01x02","Connector:PinHeader",1.0000,1.0000,0.0000,top

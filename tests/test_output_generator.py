@@ -198,3 +198,65 @@ def test_generate_project_output_is_total(old_nets, new_nets, old_comps, new_com
     )
     assert isinstance(generate_project_output(project, verbose=False), str)
     assert isinstance(generate_project_output(project, verbose=True), str)
+
+
+# --- placement rendering ------------------------------------------------------
+
+from kigit.diff import PlacementChange, PlacementDiff, SchematicDiff, diff_placements
+from kigit.parser import Placement
+from kigit.output_generator import generate_placement_output, generate_project_output
+from kigit.constants import POSITION_DELTA_MM, ROTATION_DELTA_DEG
+
+_EMPTY_NET = NetlistDiff(
+    added=frozenset(), removed=frozenset(), changed=frozenset(), renamed=frozenset()
+)
+_EMPTY_SCH = SchematicDiff(added=(), removed=(), changed=())
+
+
+def _pl(ref, **over):
+    from dataclasses import replace
+
+    base = Placement(ref=ref, val="10k", package="R_0603", x=0.0, y=0.0, rotation=0.0, side="top")
+    return replace(base, **over)
+
+
+def _placement_diff(old, new):
+    return diff_placements(old, new, POSITION_DELTA_MM, ROTATION_DELTA_DEG)
+
+
+def test_verbose_placement_output_shows_impact_and_delta():
+    diff = _placement_diff((_pl("U1"),), (_pl("U1", x=2.0),))
+    out = _strip_ansi(generate_placement_output(diff, verbose=True))
+    assert "Placement Changes:" in out
+    assert "U1" in out and "component-moved" in out
+    assert "dist 2 mm" in out  # the delta is spelled out
+
+
+def test_verbose_placement_output_shows_rotation_and_side():
+    diff = _placement_diff(
+        (_pl("C1", rotation=0.0), _pl("J1", side="top")),
+        (_pl("C1", rotation=90.0), _pl("J1", side="bottom")),
+    )
+    out = _strip_ansi(generate_placement_output(diff, verbose=True))
+    assert "0 deg → 90 deg" in out
+    assert "top → bottom" in out
+
+
+def test_brief_placement_output_counts_changes():
+    diff = _placement_diff((_pl("U1"),), (_pl("U1", x=2.0),))
+    out = _strip_ansi(generate_placement_output(diff, verbose=False))
+    assert out == "~ 1 placement(s) changed"
+
+
+def test_project_output_includes_placement_block():
+    diff = _placement_diff((_pl("U1"),), (_pl("U1", side="bottom"),))
+    project = ProjectDiff(netlist=_EMPTY_NET, schematic=_EMPTY_SCH, placement=diff)
+    out = _strip_ansi(generate_project_output(project, verbose=True))
+    assert "Placement Changes:" in out and "side-changed" in out
+
+
+def test_project_output_empty_when_no_placement_and_no_other_changes():
+    project = ProjectDiff(netlist=_EMPTY_NET, schematic=_EMPTY_SCH)
+    assert generate_project_output(project, verbose=True) == STATUS_MESSAGES[
+        "NO_CHANGES_TO_SHOW_MESSAGE"
+    ]

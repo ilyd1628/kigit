@@ -5,7 +5,7 @@
 
 import typer
 from typing import Optional
-from kigit.parser import Node, Net, Component
+from kigit.parser import Node, Net, Component, Placement
 from kigit.diff import (
     NetRename,
     NetlistDiff,
@@ -14,12 +14,15 @@ from kigit.diff import (
     SchematicDiff,
     ComponentDiff,
     ComponentRename,
+    PlacementDiff,
+    PlacementChange,
     ProjectDiff,
 )
 from kigit.constants import STATUS_MESSAGES
 from kigit.semantic_categorization import (
     classify_net_properties,
     classify_component_properties,
+    placement_distance_mm,
 )
 
 SECTION_SEPARATOR = "========================================="
@@ -425,6 +428,127 @@ def _generate_brief_output(netlist_diff: NetlistDiff) -> str:
     return "\n".join(lines) if lines else STATUS_MESSAGES["NO_CHANGES_TO_SHOW_MESSAGE"]
 
 
+def _format_mm(value: float) -> str:
+    """Compact number formatting for mm/degrees: fixed precision, trailing zeros trimmed."""
+    text = f"{value:.3f}".rstrip("0").rstrip(".")
+    return text if text not in ("", "-0") else "0"
+
+
+def _format_placement(placement: Placement) -> str:
+    """One-line placement summary for added/removed sections."""
+    return (
+        f"{placement.ref} ({placement.val}) @ "
+        f"({_format_mm(placement.x)}, {_format_mm(placement.y)}) mm, "
+        f"{_format_mm(placement.rotation)} deg, {placement.side}"
+    )
+
+
+def generate_placement_add_remove_section(
+    placements: tuple[Placement, ...], section_type: str
+) -> str:
+    """Generate an added/removed placement section (footprints only on one side of the diff)."""
+    if not placements:
+        return ""
+
+    color = typer.colors.GREEN if section_type == "added" else typer.colors.RED
+    sign = "+" if section_type == "added" else "-"
+
+    lines = [typer.style(f"{section_type.title()} Placements:", fg=color, bold=True)]
+    for placement in sorted(placements, key=lambda p: p.ref):
+        lines.append(
+            typer.style(f"\t{sign} {_format_placement(placement)}", fg=color)
+        )
+
+    return _format_section(lines)
+
+
+def generate_changed_placements_section(changed: tuple[PlacementChange, ...]) -> str:
+    """Generate the placement-change section: moved/rotated/flipped parts with their deltas."""
+    if not changed:
+        return ""
+
+    lines = [typer.style("Placement Changes:", fg=typer.colors.YELLOW, bold=True)]
+    for change in sorted(changed, key=lambda c: c.new.ref):
+        old_p, new_p = change.old, change.new
+        lines.append(
+            typer.style(f"\t{new_p.ref} ({new_p.val}):", fg=typer.colors.YELLOW)
+        )
+        lines.append(
+            typer.style(
+                f"\t\t* impact: {', '.join(change.impact_tags)}",
+                fg=typer.colors.CYAN,
+            )
+        )
+
+        # Only spell out the deltas for the dimensions that actually crossed the threshold.
+        if "component-moved" in change.impact_tags:
+            dx, dy = new_p.x - old_p.x, new_p.y - old_p.y
+            dist = placement_distance_mm(old_p, new_p)
+            lines.append(
+                f"\t\t* position: ({_format_mm(old_p.x)}, {_format_mm(old_p.y)}) "
+                f"→ ({_format_mm(new_p.x)}, {_format_mm(new_p.y)}) mm "
+                f"[d=({_format_mm(dx)}, {_format_mm(dy)}), dist {_format_mm(dist)} mm]"
+            )
+        if "component-rotated" in change.impact_tags:
+            lines.append(
+                f"\t\t* rotation: {_format_mm(old_p.rotation)} deg "
+                f"→ {_format_mm(new_p.rotation)} deg"
+            )
+        if "side-changed" in change.impact_tags:
+            lines.append(f"\t\t* side: {old_p.side} → {new_p.side}")
+
+    return _format_section(lines)
+
+
+def generate_placement_output(placement_diff: PlacementDiff, verbose: bool) -> str:
+    """Human-readable output from placement differences."""
+    if not verbose:
+        return _generate_brief_placement_output(placement_diff)
+
+    sections = []
+    for section in (
+        generate_placement_add_remove_section(placement_diff.added, "added"),
+        generate_placement_add_remove_section(placement_diff.removed, "removed"),
+        generate_changed_placements_section(placement_diff.changed),
+    ):
+        if section:
+            sections.append(section)
+
+    return (
+        "".join(sections) if sections else STATUS_MESSAGES["NO_CHANGES_TO_SHOW_MESSAGE"]
+    )
+
+
+def _generate_brief_placement_output(placement_diff: PlacementDiff) -> str:
+    """Brief placement change counts."""
+    lines = []
+    if placement_diff.added:
+        lines.append(
+            typer.style(
+                f"+ {len(placement_diff.added)} placement(s) added",
+                fg=typer.colors.GREEN,
+                bold=True,
+            )
+        )
+    if placement_diff.removed:
+        lines.append(
+            typer.style(
+                f"- {len(placement_diff.removed)} placement(s) removed",
+                fg=typer.colors.RED,
+                bold=True,
+            )
+        )
+    if placement_diff.changed:
+        lines.append(
+            typer.style(
+                f"~ {len(placement_diff.changed)} placement(s) changed",
+                fg=typer.colors.YELLOW,
+                bold=True,
+            )
+        )
+    return "\n".join(lines) if lines else STATUS_MESSAGES["NO_CHANGES_TO_SHOW_MESSAGE"]
+
+
 def _netlist_has_changes(d: NetlistDiff) -> bool:
     return bool(d.added or d.removed or d.changed or d.renamed)
 
@@ -433,12 +557,17 @@ def _schematic_has_changes(d: SchematicDiff) -> bool:
     return bool(d.added or d.removed or d.changed or d.renamed)
 
 
+def _placement_has_changes(d: PlacementDiff) -> bool:
+    return bool(d.added or d.removed or d.changed)
+
+
 def generate_project_output(project_diff: ProjectDiff, verbose: bool) -> str:
-    """Render the combined component + netlist diff for `kigit diff`."""
+    """Render the combined component + netlist + placement diff for `kigit diff`."""
     comp_changes = _schematic_has_changes(project_diff.schematic)
     net_changes = _netlist_has_changes(project_diff.netlist)
+    placement_changes = _placement_has_changes(project_diff.placement)
 
-    if not comp_changes and not net_changes:
+    if not comp_changes and not net_changes and not placement_changes:
         return STATUS_MESSAGES["NO_CHANGES_TO_SHOW_MESSAGE"]
 
     parts = []
@@ -446,7 +575,9 @@ def generate_project_output(project_diff: ProjectDiff, verbose: bool) -> str:
         parts.append(generate_schematic_output(project_diff.schematic, verbose))
     if net_changes:
         parts.append(generate_output(project_diff.netlist, verbose))
+    if placement_changes:  # physical placement last: "did anything move on the board?"
+        parts.append(generate_placement_output(project_diff.placement, verbose))
 
-    # Exactly one line break between the component block and the net block, regardless of
-    # whether each block ends with a separator (verbose) or a bare counter line (brief).
+    # Exactly one line break between blocks, regardless of whether each block ends with a
+    # separator (verbose) or a bare counter line (brief).
     return "\n".join(part.rstrip("\n") for part in parts)

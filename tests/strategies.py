@@ -10,7 +10,7 @@ Small value sets are used on purpose to reduce complexity when reviewing errors
 
 import hypothesis.strategies as st
 
-from kigit.parser import Node, Net, Netlist, Component
+from kigit.parser import Node, Net, Netlist, Component, Placement
 
 REFS = st.sampled_from(["R1", "R2", "C1", "U1", "U2", "J1"])
 PINS = st.sampled_from(["1", "2", "3", "4"])
@@ -94,6 +94,33 @@ def netlists(draw, with_unconnected=False):
         for i, name in enumerate(names)
     )
     return Netlist(nets=nets)
+
+
+PLACEMENT_REFS = st.sampled_from(["U1", "R1", "C1", "J1", "Q1", "L1"])
+PLACEMENT_VALS = st.sampled_from(["10k", "100nF", "LT1762", "Conn_01x02", ""])
+PACKAGES = st.sampled_from(["R_0603", "C_0402", "MSOP-8", "PinHeader", ""])
+SIDES = st.sampled_from(["top", "bottom"])
+COORDS = st.floats(
+    min_value=-1000.0, max_value=1000.0, allow_nan=False, allow_infinity=False
+)
+ROTATIONS = st.floats(
+    min_value=0.0, max_value=360.0, allow_nan=False, allow_infinity=False
+)
+
+placements = st.builds(
+    Placement,
+    ref=PLACEMENT_REFS,
+    val=PLACEMENT_VALS,
+    package=PACKAGES,
+    x=COORDS,
+    y=COORDS,
+    rotation=ROTATIONS,
+    side=SIDES,
+)
+
+placement_tuples = st.lists(placements, max_size=5, unique_by=lambda p: p.ref).map(
+    tuple
+)
 
 
 def net_names(net_set):
