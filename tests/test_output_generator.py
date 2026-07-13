@@ -16,6 +16,7 @@ from kigit.diff import (
     diff_components,
 )
 from kigit.output_generator import (
+    _count,
     _format_node,
     generate_changed_section,
     generate_net_section,
@@ -85,7 +86,7 @@ def test_brief_output_counts_added_nets():
         changed=frozenset(),
         renamed=frozenset(),
     )
-    assert "2 net(s) added" in _strip_ansi(generate_output(diff, verbose=False))
+    assert "2 nets added" in _strip_ansi(generate_output(diff, verbose=False))
 
 
 @given(netlists(), netlists())
@@ -93,11 +94,11 @@ def test_brief_counts_match_diff_sizes(old, new):
     diff = diff_netlists(old, new)
     out = _strip_ansi(generate_output(diff, verbose=False))
     if diff.added:
-        assert f"{len(diff.added)} net(s) added" in out
+        assert f"{_count(len(diff.added), 'net')} added" in out
     if diff.removed:
-        assert f"{len(diff.removed)} net(s) removed" in out
+        assert f"{_count(len(diff.removed), 'net')} removed" in out
     if diff.changed:
-        assert f"{len(diff.changed)} net(s) changed" in out
+        assert f"{_count(len(diff.changed), 'net')} changed" in out
 
 
 # --- canonical node formatting ------------------------------------------------
@@ -207,7 +208,7 @@ def test_brief_output_counts_renamed_nets():
         }
     )
     out = _strip_ansi(generate_output(_diff(renamed=renamed), verbose=False))
-    assert "2 net(s) renamed" in out
+    assert "2 nets renamed" in out
 
 
 def test_renamed_only_diff_is_not_no_changes():
@@ -303,7 +304,7 @@ def test_verbose_placement_output_shows_rotation_and_side():
 def test_brief_placement_output_counts_changes():
     diff = _placement_diff((_pl("U1"),), (_pl("U1", x=2.0),))
     out = _strip_ansi(generate_placement_output(diff, verbose=False))
-    assert out == "~ 1 placement(s) changed"
+    assert out == "~ 1 placement changed"
 
 
 def test_project_output_includes_placement_block():
@@ -475,8 +476,8 @@ def test_verbose_output_narrates_the_split_and_lists_each_pad_exactly_once():
         assert out.count(pad) == 1, pad
 
     # The raw sections keep their headers plus a pointer, not duplicate listings.
-    assert out.count("(3 node(s) arrived from other nets — see 'Net Structure Changes')") == 2
-    assert "(6 node change(s) explained under 'Net Structure Changes')" in out
+    assert out.count("(3 nodes arrived from other nets — see 'Net Structure Changes')") == 2
+    assert "(6 node changes explained under 'Net Structure Changes')" in out
 
     # The narrative leads; the sections it explains follow.
     assert out.index("Net Structure Changes:") < out.index("Added Nets:")
@@ -486,9 +487,9 @@ def test_verbose_output_narrates_the_split_and_lists_each_pad_exactly_once():
 def test_brief_output_counts_the_split():
     diff = _lt1762_split_diff()
     out = _strip_ansi(generate_output(diff, verbose=False))
-    assert "⇄ 1 net split(s)" in out
-    assert "+ 2 net(s) added" in out
-    assert "~ 1 net(s) changed" in out
+    assert "⇄ 1 net split" in out
+    assert "+ 2 nets added" in out
+    assert "~ 1 net changed" in out
 
 
 def test_partial_suppression_keeps_unexplained_pads_visible():
@@ -513,7 +514,7 @@ def test_partial_suppression_keeps_unexplained_pads_visible():
     out = _strip_ansi(generate_output(diff, verbose=True))
     assert "Nodes moved: 'A' → 'C' (1 pin)" in out
     assert "- R2 pin 1 (passive)" in out  # the unexplained removal stays visible
-    assert "(1 node change(s) explained under 'Net Structure Changes')" in out
+    assert "(1 node change explained under 'Net Structure Changes')" in out
     assert out.count("R1 pin 1 (passive)") == 1
 
 
@@ -535,3 +536,67 @@ def test_merge_summary_reads_sources_into_pivot():
 
 def test_generate_flow_section_empty_is_blank():
     assert generate_flow_section(()) == ""
+
+
+# --- summary block and impact roll-up -------------------------------------------
+
+from kigit.output_generator import _collect_impact_tags, generate_summary_block
+from kigit.parser import Component
+
+
+def _summary_component(ref, uuid, value):
+    return Component(
+        ref=ref, value=value, footprint="Resistor_SMD:R_0402", datasheet="",
+        description="", lib="Device", part="R", sheet="/", uuid=uuid, properties=(),
+    )
+
+
+def _lt1762_project_diff():
+    """Component value change + rename on top of the netlist split fixture."""
+    schematic = diff_components(
+        (_summary_component("R4", "u-r4", "R_Big"), _summary_component("R42", "u-r42", "32k")),
+        (_summary_component("R4", "u-r4", "R_Small"), _summary_component("R14", "u-r14", "32k")),
+    )
+    return ProjectDiff(netlist=_lt1762_split_diff(), schematic=schematic)
+
+
+def test_summary_block_groups_counters_per_domain():
+    out = _strip_ansi(generate_summary_block(_lt1762_project_diff()))
+    lines = out.splitlines()
+
+    assert "~ 1 component changed   ~ 1 component renamed" in lines
+    assert "⇄ 1 net split   + 2 nets added   ~ 1 net changed" in lines
+
+
+def test_impact_rollup_is_deduplicated_and_severity_ordered():
+    tags = _collect_impact_tags(_lt1762_project_diff())
+    assert tags == (
+        "critical-net-involved",
+        "ground-net-involved",
+        "connectivity-decreased",
+        "node-removed",
+        "value-change",
+    )
+
+
+def test_summary_block_ends_with_the_impact_rollup():
+    out = _strip_ansi(generate_summary_block(_lt1762_project_diff()))
+    assert out.splitlines()[-1] == (
+        "! impact: critical-net-involved, ground-net-involved,"
+        " connectivity-decreased, node-removed, value-change"
+    )
+
+
+def test_brief_project_output_is_exactly_the_summary_block():
+    project = _lt1762_project_diff()
+    assert generate_project_output(project, verbose=False) == generate_summary_block(
+        project
+    )
+
+
+def test_verbose_project_output_opens_with_the_summary_block():
+    """Verbose = the brief block followed by the detail sections: severity is
+    readable before any scrolling."""
+    out = _strip_ansi(generate_project_output(_lt1762_project_diff(), verbose=True))
+    assert out.index("! impact:") < out.index("Changed Components:")
+    assert out.index("Changed Components:") < out.index("Net Structure Changes:")

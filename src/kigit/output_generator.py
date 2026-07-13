@@ -100,27 +100,58 @@ def _format_section(lines: list[str]) -> str:
     return "\n".join(lines) + "\n"
 
 
-def _pins(count: int) -> str:
-    return f"{count} pin{'s' if count != 1 else ''}"
+def _count(count: int, singular: str, plural: Optional[str] = None) -> str:
+    """'1 net' / '2 nets' - real pluralization instead of a '(s)' suffix."""
+    word = singular if count == 1 else (plural or f"{singular}s")
+    return f"{count} {word}"
+
+
+# Roll-up display order: electrical severity first, paperwork last. Tags not
+# listed here (future additions) sort after the known ones, alphabetically.
+_IMPACT_TAG_SEVERITY = (
+    "critical-net-involved",
+    "critical-net-change",
+    "power-net-involved",
+    "ground-net-involved",
+    "connectivity-decreased",
+    "connectivity-increased",
+    "node-removed",
+    "node-added",
+    "pin-function-changed",
+    "pin-type-changed",
+    "electrical-spec-change",
+    "value-change",
+    "footprint-change",
+    "fitment-change",
+    "sourcing-change",
+    "symbol-change",
+    "reference-change",
+    "side-changed",
+    "component-moved",
+    "component-rotated",
+    "sheet-moved",
+    "documentation-change",
+    "metadata-change",
+)
 
 
 def _flow_summary(structure: NetStructureChange) -> str:
     """One-line narrative for a net structure change."""
     if structure.kind == "split":
         targets = ", ".join(
-            f"'{flow.to_net}' ({_pins(len(flow.nodes))})" for flow in structure.flows
+            f"'{flow.to_net}' ({_count(len(flow.nodes), 'pin')})" for flow in structure.flows
         )
         return f"Net split: '{structure.pivot}' → {targets}"
     if structure.kind == "merge":
         sources = ", ".join(
-            f"'{flow.from_net}' ({_pins(len(flow.nodes))})" for flow in structure.flows
+            f"'{flow.from_net}' ({_count(len(flow.nodes), 'pin')})" for flow in structure.flows
         )
         return f"Net merge: {sources} → '{structure.pivot}'"
     if structure.kind == "move":
         total = sum(len(flow.nodes) for flow in structure.flows)
         return (
             f"Nodes moved: '{structure.flows[0].from_net}' → "
-            f"'{structure.flows[0].to_net}' ({_pins(total)})"
+            f"'{structure.flows[0].to_net}' ({_count(total, 'pin')})"
         )
     involved = sorted(
         {flow.from_net for flow in structure.flows}
@@ -128,7 +159,7 @@ def _flow_summary(structure: NetStructureChange) -> str:
     )
     total = sum(len(flow.nodes) for flow in structure.flows)
     names = ", ".join(f"'{name}'" for name in involved)
-    return f"Net reconnection: {names} ({_pins(total)} reconnected)"
+    return f"Net reconnection: {names} ({_count(total, 'pin')} reconnected)"
 
 
 def generate_flow_section(flows: tuple[NetStructureChange, ...]) -> str:
@@ -209,7 +240,7 @@ def generate_net_section(
             direction = "arrived from" if section_type == "added" else "moved to"
             lines.append(
                 typer.style(
-                    f"\t\t({hidden} node(s) {direction} other nets"
+                    f"\t\t({_count(hidden, 'node')} {direction} other nets"
                     " — see 'Net Structure Changes')",
                     dim=True,
                 )
@@ -368,7 +399,7 @@ def generate_changed_section(
                 if hidden:
                     lines.append(
                         typer.style(
-                            f"\t\t({hidden} node change(s) explained under"
+                            f"\t\t({_count(hidden, 'node change')} explained under"
                             " 'Net Structure Changes')",
                             dim=True,
                         )
@@ -507,41 +538,45 @@ def generate_schematic_output(schematic_diff: SchematicDiff, verbose: bool) -> s
 
 
 def _generate_brief_schematic_output(schematic_diff: SchematicDiff) -> str:
-    """Brief component change counts."""
-    lines = []
+    """One grouped counter line for components."""
+    counters = []
     if schematic_diff.added:
-        lines.append(
+        counters.append(
             typer.style(
-                f"+ {len(schematic_diff.added)} component(s) added",
+                f"+ {_count(len(schematic_diff.added), 'component')} added",
                 fg=typer.colors.GREEN,
                 bold=True,
             )
         )
     if schematic_diff.removed:
-        lines.append(
+        counters.append(
             typer.style(
-                f"- {len(schematic_diff.removed)} component(s) removed",
+                f"- {_count(len(schematic_diff.removed), 'component')} removed",
                 fg=typer.colors.RED,
                 bold=True,
             )
         )
     if schematic_diff.changed:
-        lines.append(
+        counters.append(
             typer.style(
-                f"~ {len(schematic_diff.changed)} component(s) changed",
+                f"~ {_count(len(schematic_diff.changed), 'component')} changed",
                 fg=typer.colors.YELLOW,
                 bold=True,
             )
         )
     if schematic_diff.renamed:
-        lines.append(
+        counters.append(
             typer.style(
-                f"~ {len(schematic_diff.renamed)} component(s) renamed",
+                f"~ {_count(len(schematic_diff.renamed), 'component')} renamed",
                 fg=typer.colors.BRIGHT_MAGENTA,
                 bold=True,
             )
         )
-    return "\n".join(lines) if lines else STATUS_MESSAGES["NO_CHANGES_TO_SHOW_MESSAGE"]
+    return (
+        _counter_line(counters)
+        if counters
+        else STATUS_MESSAGES["NO_CHANGES_TO_SHOW_MESSAGE"]
+    )
 
 
 def generate_output(netlist_diff: NetlistDiff, verbose: bool) -> str:
@@ -598,70 +633,80 @@ def generate_output(netlist_diff: NetlistDiff, verbose: bool) -> str:
 
 
 _FLOW_KIND_BRIEF_LABELS = (
-    ("split", "net split(s)"),
-    ("merge", "net merge(s)"),
-    ("move", "node move(s)"),
-    ("reconnection", "net reconnection(s)"),
+    ("split", "net split", "net splits"),
+    ("merge", "net merge", "net merges"),
+    ("move", "node move", "node moves"),
+    ("reconnection", "net reconnection", "net reconnections"),
 )
 
 
 def _summarize_flows(flows: tuple[NetStructureChange, ...]) -> str:
-    """'1 net split(s), 2 node move(s)' - counts per kind, in a stable order."""
+    """'1 net split, 2 node moves' - counts per kind, in a stable order."""
     counts = Counter(structure.kind for structure in flows)
     return ", ".join(
-        f"{counts[kind]} {label}"
-        for kind, label in _FLOW_KIND_BRIEF_LABELS
+        _count(counts[kind], singular, plural)
+        for kind, singular, plural in _FLOW_KIND_BRIEF_LABELS
         if counts[kind]
     )
 
 
+# Grouped counters within one summary line are separated by a fixed gap.
+_COUNTER_GAP = "   "
+
+
+def _counter_line(counters: list[str]) -> str:
+    return _COUNTER_GAP.join(counters)
+
+
 def _generate_brief_output(netlist_diff: NetlistDiff) -> str:
-    """Generate a brief output of the netlist differences."""
-    lines = []
-    # The structure line leads: it is the narrative the other counters refer to.
+    """One grouped counter line for the netlist: '⇄ 1 net split   + 2 nets added'."""
+    counters = []
+    # The structure counter leads: it is the narrative the other counters refer to.
     if netlist_diff.flows:
-        lines.append(
+        counters.append(
             typer.style(
                 f"⇄ {_summarize_flows(netlist_diff.flows)}",
                 fg=typer.colors.BRIGHT_CYAN,
                 bold=True,
             )
         )
-    # It looks if something was added/removed/changed/renamed and counts the responding elements.
     if netlist_diff.added:
-        lines.append(
+        counters.append(
             typer.style(
-                f"+ {len(netlist_diff.added)} net(s) added",
+                f"+ {_count(len(netlist_diff.added), 'net')} added",
                 fg=typer.colors.GREEN,
                 bold=True,
             )
         )
     if netlist_diff.removed:
-        lines.append(
+        counters.append(
             typer.style(
-                f"- {len(netlist_diff.removed)} net(s) removed",
+                f"- {_count(len(netlist_diff.removed), 'net')} removed",
                 fg=typer.colors.RED,
                 bold=True,
             )
         )
     if netlist_diff.changed:
-        lines.append(
+        counters.append(
             typer.style(
-                f"~ {len(netlist_diff.changed)} net(s) changed",
+                f"~ {_count(len(netlist_diff.changed), 'net')} changed",
                 fg=typer.colors.YELLOW,
                 bold=True,
             )
         )
     if netlist_diff.renamed:
-        lines.append(
+        counters.append(
             typer.style(
-                f"~ {len(netlist_diff.renamed)} net(s) renamed",
+                f"~ {_count(len(netlist_diff.renamed), 'net')} renamed",
                 fg=typer.colors.BRIGHT_MAGENTA,
                 bold=True,
             )
         )
-        # returns formatted counted element of added,removed,changed and renamed, else a status message of no changes.
-    return "\n".join(lines) if lines else STATUS_MESSAGES["NO_CHANGES_TO_SHOW_MESSAGE"]
+    return (
+        _counter_line(counters)
+        if counters
+        else STATUS_MESSAGES["NO_CHANGES_TO_SHOW_MESSAGE"]
+    )
 
 
 def _format_mm(value: float) -> str:
@@ -756,33 +801,37 @@ def generate_placement_output(placement_diff: PlacementDiff, verbose: bool) -> s
 
 
 def _generate_brief_placement_output(placement_diff: PlacementDiff) -> str:
-    """Brief placement change counts."""
-    lines = []
+    """One grouped counter line for placements."""
+    counters = []
     if placement_diff.added:
-        lines.append(
+        counters.append(
             typer.style(
-                f"+ {len(placement_diff.added)} placement(s) added",
+                f"+ {_count(len(placement_diff.added), 'placement')} added",
                 fg=typer.colors.GREEN,
                 bold=True,
             )
         )
     if placement_diff.removed:
-        lines.append(
+        counters.append(
             typer.style(
-                f"- {len(placement_diff.removed)} placement(s) removed",
+                f"- {_count(len(placement_diff.removed), 'placement')} removed",
                 fg=typer.colors.RED,
                 bold=True,
             )
         )
     if placement_diff.changed:
-        lines.append(
+        counters.append(
             typer.style(
-                f"~ {len(placement_diff.changed)} placement(s) changed",
+                f"~ {_count(len(placement_diff.changed), 'placement')} changed",
                 fg=typer.colors.YELLOW,
                 bold=True,
             )
         )
-    return "\n".join(lines) if lines else STATUS_MESSAGES["NO_CHANGES_TO_SHOW_MESSAGE"]
+    return (
+        _counter_line(counters)
+        if counters
+        else STATUS_MESSAGES["NO_CHANGES_TO_SHOW_MESSAGE"]
+    )
 
 
 def _netlist_has_changes(d: NetlistDiff) -> bool:
@@ -797,10 +846,63 @@ def _placement_has_changes(d: PlacementDiff) -> bool:
     return bool(d.added or d.removed or d.changed)
 
 
+def _collect_impact_tags(project_diff: ProjectDiff) -> tuple[str, ...]:
+    """Deduplicated union of every impact tag in the diff, most severe first.
+
+    Pulls from changed components, net structure changes, changed nets and
+    changed placements, so the roll-up reflects the whole diff even when a
+    detail entry is folded away elsewhere.
+    """
+    seen: set = set()
+    for tag_groups in (
+        (diff.impact_tags for diff in project_diff.schematic.changed),
+        (structure.impact_tags for structure in project_diff.netlist.flows),
+        (diff.impact_tags for diff in project_diff.netlist.changed),
+        (change.impact_tags for change in project_diff.placement.changed),
+    ):
+        for tags in tag_groups:
+            seen.update(tags)
+
+    known = [tag for tag in _IMPACT_TAG_SEVERITY if tag in seen]
+    unknown = sorted(seen.difference(_IMPACT_TAG_SEVERITY))
+    return tuple(known + unknown)
+
+
+def generate_summary_block(project_diff: ProjectDiff) -> str:
+    """Grouped one-line counters per domain, plus one impact roll-up line.
+
+    This is the whole of brief mode and the opening block of verbose mode: it
+    answers the commit decision (how much changed, and how severe) before any
+    detail, so severity is never buried below the fold.
+    """
+    lines = []
+    if _schematic_has_changes(project_diff.schematic):
+        lines.append(_generate_brief_schematic_output(project_diff.schematic))
+    if _netlist_has_changes(project_diff.netlist):
+        lines.append(_generate_brief_output(project_diff.netlist))
+    if _placement_has_changes(project_diff.placement):
+        lines.append(_generate_brief_placement_output(project_diff.placement))
+
+    impact_tags = _collect_impact_tags(project_diff)
+    if impact_tags:
+        lines.append(
+            typer.style(
+                f"! impact: {', '.join(impact_tags)}",
+                fg=typer.colors.CYAN,
+                bold=True,
+            )
+        )
+    return "\n".join(lines)
+
+
 def generate_project_output(
     project_diff: ProjectDiff, verbose: bool, header: Optional[DiffHeader] = None
 ) -> str:
-    """Render the combined component + netlist + placement diff for `kigit diff`."""
+    """Render the combined component + netlist + placement diff for `kigit diff`.
+
+    Both modes open with the same summary block (grouped counters and the
+    impact roll-up); verbose mode follows it with the detail sections.
+    """
     comp_changes = _schematic_has_changes(project_diff.schematic)
     net_changes = _netlist_has_changes(project_diff.netlist)
     placement_changes = _placement_has_changes(project_diff.placement)
@@ -814,13 +916,15 @@ def generate_project_output(
         parts.append(STATUS_MESSAGES["NO_CHANGES_TO_SHOW_MESSAGE"])
         return "\n\n".join(part.rstrip("\n") for part in parts)
 
-    if comp_changes:  # components first: "did a part change?" is the usual question
-        parts.append(generate_schematic_output(project_diff.schematic, verbose))
-    if net_changes:
-        parts.append(generate_output(project_diff.netlist, verbose))
-    if placement_changes:  # physical placement last: "did anything move on the board?"
-        parts.append(generate_placement_output(project_diff.placement, verbose))
+    parts.append(generate_summary_block(project_diff))
 
-    # Exactly one line break between blocks, regardless of whether each block ends with a
-    # separator (verbose) or a bare counter line (brief).
+    if verbose:
+        if comp_changes:  # components first: "did a part change?" is the usual question
+            parts.append(generate_schematic_output(project_diff.schematic, verbose))
+        if net_changes:
+            parts.append(generate_output(project_diff.netlist, verbose))
+        if placement_changes:  # physical placement last: "did anything move on the board?"
+            parts.append(generate_placement_output(project_diff.placement, verbose))
+
+    # Exactly one blank line between blocks.
     return "\n\n".join(part.rstrip("\n") for part in parts)
