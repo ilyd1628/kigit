@@ -140,6 +140,27 @@ def classify_change_impact(old: Net, new: Net, net_changes: dict | None) -> list
     return sorted(set(tags))
 
 
+def classify_net_flow_impact(
+    source_nets: tuple[str, ...], target_nets: tuple[str, ...]
+) -> list[str]:
+    """Describe the severity of a structural reconnection between nets.
+
+    Pads leaving or joining a power/ground/critical rail is significant: a split that
+    peels pins off +5V, or a merge into GND, must not read as a neutral shuffle.
+    """
+    tags: list[str] = []
+    involved = [name.upper() for name in (*source_nets, *target_nets)]
+
+    if any(_is_critical_net(name) for name in involved):
+        tags.append("critical-net-involved")
+    if any(_is_power_net(name) for name in involved):
+        tags.append("power-net-involved")
+    if any("GND" in name for name in involved):
+        tags.append("ground-net-involved")
+
+    return sorted(set(tags))
+
+
 def classify_component_properties(component: Component) -> list[str]:
     """Describe the *nature* of a component (passive, connector, active, DNP, multi-unit)."""
     tags: list[str] = []

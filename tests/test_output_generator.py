@@ -398,3 +398,140 @@ def test_project_output_without_header_is_unchanged():
         generate_project_output(project, verbose=True)
         == STATUS_MESSAGES["NO_CHANGES_TO_SHOW_MESSAGE"]
     )
+
+
+# --- net structure changes (flows) ---------------------------------------------
+
+from kigit.diff import NetStructureChange, NodeFlow
+from kigit.output_generator import generate_flow_section
+from kigit.parser import Netlist
+
+
+def _flow_node(ref, pin, pin_function=None, pintype="passive"):
+    return Node(ref=ref, pin=pin, pin_function=pin_function, pintype=pintype)
+
+
+def _flow_net(name, *nodes, code="1"):
+    return Net(code=code, name=name, net_class="Default", nodes=tuple(nodes))
+
+
+def _lt1762_split_diff():
+    """Netlist-level replica of the real regulator scenario: '+3.3V' splits into
+    'GND' and 'Net-(U1-ADJ)' while R42 is renamed to R14."""
+    old = Netlist(
+        nets=(
+            _flow_net(
+                "+3.3V",
+                _flow_node("C1", "1"),
+                _flow_node("R4", "2"),
+                _flow_node("R42", "2"),
+                _flow_node("U1", "1", "OUT_1", "power_out"),
+                _flow_node("U1", "2", "ADJ_2", "input"),
+                _flow_node("U1", "4", "GND_4", "power_in"),
+                _flow_node("U1", "5", "~{SHDN}_5", "input"),
+                _flow_node("U2", "1", "GND_1", "power_in"),
+            ),
+        )
+    )
+    new = Netlist(
+        nets=(
+            _flow_net("+3.3V", _flow_node("C1", "1"), _flow_node("U1", "1", "OUT_1", "power_out")),
+            _flow_net(
+                "GND",
+                _flow_node("U1", "4", "GND_4", "power_in"),
+                _flow_node("U1", "5", "~{SHDN}_5", "input"),
+                _flow_node("U2", "1", "GND_1", "power_in"),
+                code="2",
+            ),
+            _flow_net(
+                "Net-(U1-ADJ)",
+                _flow_node("R14", "2"),
+                _flow_node("R4", "2"),
+                _flow_node("U1", "2", "ADJ_2", "input"),
+                code="3",
+            ),
+        )
+    )
+    return diff_netlists(old, new, rename_map={"R42": "R14"})
+
+
+def test_verbose_output_narrates_the_split_and_lists_each_pad_exactly_once():
+    diff = _lt1762_split_diff()
+    out = _strip_ansi(generate_output(diff, verbose=True))
+
+    assert "Net Structure Changes:" in out
+    assert "Net split: '+3.3V' → 'GND' (3 pins), 'Net-(U1-ADJ)' (3 pins)" in out
+    assert "* impact: critical-net-involved, ground-net-involved" in out
+
+    # Every moved pad is told exactly once - in the flow narrative.
+    for pad in (
+        "U1 pin 4 (GND, power_in)",
+        "U1 pin 5 (~{SHDN}, input)",
+        "U2 pin 1 (GND, power_in)",
+        "R14 pin 2 (passive)",
+        "R4 pin 2 (passive)",
+        "U1 pin 2 (ADJ, input)",
+    ):
+        assert out.count(pad) == 1, pad
+
+    # The raw sections keep their headers plus a pointer, not duplicate listings.
+    assert out.count("(3 node(s) arrived from other nets — see 'Net Structure Changes')") == 2
+    assert "(6 node change(s) explained under 'Net Structure Changes')" in out
+
+    # The narrative leads; the sections it explains follow.
+    assert out.index("Net Structure Changes:") < out.index("Added Nets:")
+    assert out.index("Added Nets:") < out.index("Changed Nets:")
+
+
+def test_brief_output_counts_the_split():
+    diff = _lt1762_split_diff()
+    out = _strip_ansi(generate_output(diff, verbose=False))
+    assert "⇄ 1 net split(s)" in out
+    assert "+ 2 net(s) added" in out
+    assert "~ 1 net(s) changed" in out
+
+
+def test_partial_suppression_keeps_unexplained_pads_visible():
+    """A net that loses one flowing pad and one vanished pad still shows the
+    vanished pad; only the explained change is folded into the pointer."""
+    old = Netlist(
+        nets=(
+            _flow_net(
+                "A", _flow_node("R1", "1"), _flow_node("R2", "1"), _flow_node("R3", "1")
+            ),
+        )
+    )
+    new = Netlist(
+        nets=(
+            _flow_net("A", _flow_node("R3", "1")),
+            _flow_net("C", _flow_node("R1", "1"), code="2"),
+        )
+    )
+    diff = diff_netlists(old, new)
+    assert [s.kind for s in diff.flows] == ["move"]
+
+    out = _strip_ansi(generate_output(diff, verbose=True))
+    assert "Nodes moved: 'A' → 'C' (1 pin)" in out
+    assert "- R2 pin 1 (passive)" in out  # the unexplained removal stays visible
+    assert "(1 node change(s) explained under 'Net Structure Changes')" in out
+    assert out.count("R1 pin 1 (passive)") == 1
+
+
+def test_merge_summary_reads_sources_into_pivot():
+    structure = NetStructureChange(
+        kind="merge",
+        pivot="GND",
+        flows=(
+            NodeFlow("AGND", "GND", (_flow_node("R1", "1"),)),
+            NodeFlow("DGND", "GND", (_flow_node("R2", "1"), _flow_node("R3", "1"))),
+        ),
+        impact_tags=("critical-net-involved",),
+    )
+    out = _strip_ansi(generate_flow_section((structure,)))
+    assert "Net merge: 'AGND' (1 pin), 'DGND' (2 pins) → 'GND'" in out
+    assert "'AGND' → 'GND':" in out
+    assert "• R1 pin 1 (passive)" in out
+
+
+def test_generate_flow_section_empty_is_blank():
+    assert generate_flow_section(()) == ""

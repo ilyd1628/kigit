@@ -11,14 +11,21 @@ from hypothesis import assume, given
 from dataclasses import replace
 
 from kigit.diff import (
+    NodeFlow,
     compare_node_lists,
+    correlate_node_flows,
     diff_netlists,
     get_net_changes,
     diff_components,
     diff_placements,
+    group_flows,
 )
-from kigit.parser import Net, Netlist, Component, Placement
-from kigit.constants import POSITION_DELTA_MM, ROTATION_DELTA_DEG
+from kigit.parser import Net, Netlist, Component, Node, Placement
+from kigit.constants import (
+    MAX_CLUSTER_NETS_FOR_NARRATIVE,
+    POSITION_DELTA_MM,
+    ROTATION_DELTA_DEG,
+)
 
 from strategies import (
     changed_names,
@@ -386,3 +393,289 @@ def test_placement_flip_can_carry_multiple_tags():
         "component-rotated",
         "side-changed",
     }
+
+
+# --- node flow correlation (net split / merge / move / reconnection) -----------
+
+
+def _fn(ref: str, pin: str, pin_function=None, pintype="passive") -> Node:
+    return Node(ref=ref, pin=pin, pin_function=pin_function, pintype=pintype)
+
+
+def _net(name: str, *nodes: Node, code: str = "1") -> Net:
+    return Net(code=code, name=name, net_class="Default", nodes=tuple(nodes))
+
+
+def _lt1762_regulator_netlists() -> tuple[Netlist, Netlist]:
+    """The real-world scenario from the design discussion: on the old side all
+    regulator pads hang off '+3.3V'; on the new side they split away to 'GND' and
+    'Net-(U1-ADJ)', and R42 is renamed to R14 along the way."""
+    old = Netlist(
+        nets=(
+            _net(
+                "+3.3V",
+                _fn("C1", "1"),
+                _fn("R4", "2"),
+                _fn("R42", "2"),
+                _fn("U1", "1", "OUT_1", "power_out"),
+                _fn("U1", "2", "ADJ_2", "input"),
+                _fn("U1", "4", "GND_4", "power_in"),
+                _fn("U1", "5", "~{SHDN}_5", "input"),
+                _fn("U2", "1", "GND_1", "power_in"),
+            ),
+        )
+    )
+    new = Netlist(
+        nets=(
+            _net("+3.3V", _fn("C1", "1"), _fn("U1", "1", "OUT_1", "power_out")),
+            _net(
+                "GND",
+                _fn("U1", "4", "GND_4", "power_in"),
+                _fn("U1", "5", "~{SHDN}_5", "input"),
+                _fn("U2", "1", "GND_1", "power_in"),
+                code="2",
+            ),
+            _net(
+                "Net-(U1-ADJ)",
+                _fn("R14", "2"),
+                _fn("R4", "2"),
+                _fn("U1", "2", "ADJ_2", "input"),
+                code="3",
+            ),
+        )
+    )
+    return old, new
+
+
+def test_net_split_is_detected_with_component_rename_in_play():
+    """One source feeding two targets is narrated as a single split; the renamed
+    pad (R42 -> R14) correlates instead of surfacing as an unrelated add/remove."""
+    old, new = _lt1762_regulator_netlists()
+    diff = diff_netlists(old, new, rename_map={"R42": "R14"})
+
+    assert len(diff.flows) == 1
+    structure = diff.flows[0]
+    assert structure.kind == "split"
+    assert structure.pivot == "+3.3V"
+    assert {(f.from_net, f.to_net) for f in structure.flows} == {
+        ("+3.3V", "GND"),
+        ("+3.3V", "Net-(U1-ADJ)"),
+    }
+    by_target = {f.to_net: f for f in structure.flows}
+    assert [(n.ref, n.pin) for n in by_target["GND"].nodes] == [
+        ("U1", "4"),
+        ("U1", "5"),
+        ("U2", "1"),
+    ]
+    assert [(n.ref, n.pin) for n in by_target["Net-(U1-ADJ)"].nodes] == [
+        ("R14", "2"),
+        ("R4", "2"),
+        ("U1", "2"),
+    ]
+    assert structure.impact_tags == ("critical-net-involved", "ground-net-involved")
+
+
+def test_flows_are_additive_and_raw_buckets_are_untouched():
+    """Correlation adds a narrative on top of the raw diff, it never edits it."""
+    old, new = _lt1762_regulator_netlists()
+    diff = diff_netlists(old, new, rename_map={"R42": "R14"})
+
+    assert {net.name for net in diff.added} == {"GND", "Net-(U1-ADJ)"}
+    assert diff.removed == frozenset()
+    assert {nd.old.name for nd in diff.changed} == {"+3.3V"}
+
+    structure = diff.flows[0]
+    assert structure.consumed_additions() == frozenset(
+        {
+            ("GND", "U1", "4"),
+            ("GND", "U1", "5"),
+            ("GND", "U2", "1"),
+            ("Net-(U1-ADJ)", "R14", "2"),
+            ("Net-(U1-ADJ)", "R4", "2"),
+            ("Net-(U1-ADJ)", "U1", "2"),
+        }
+    )
+    assert structure.consumed_removals() == frozenset(
+        {
+            ("+3.3V", "U1", "4"),
+            ("+3.3V", "U1", "5"),
+            ("+3.3V", "U2", "1"),
+            ("+3.3V", "R14", "2"),
+            ("+3.3V", "R4", "2"),
+            ("+3.3V", "U1", "2"),
+        }
+    )
+
+
+def test_reversed_split_is_a_merge():
+    """Swapping old and new turns the same edit into one merge back into '+3.3V'."""
+    old, new = _lt1762_regulator_netlists()
+    diff = diff_netlists(new, old, rename_map={"R14": "R42"})
+
+    assert len(diff.flows) == 1
+    structure = diff.flows[0]
+    assert structure.kind == "merge"
+    assert structure.pivot == "+3.3V"
+    assert {f.from_net for f in structure.flows} == {"GND", "Net-(U1-ADJ)"}
+
+
+def test_all_pads_moving_to_one_existing_net_is_a_move():
+    old = Netlist(nets=(_net("A", _fn("R1", "1"), _fn("R2", "1")), _net("B", _fn("C1", "1"), code="2")))
+    new = Netlist(nets=(_net("B", _fn("C1", "1"), _fn("R1", "1"), _fn("R2", "1")),))
+    diff = diff_netlists(old, new)
+
+    assert len(diff.flows) == 1
+    structure = diff.flows[0]
+    assert structure.kind == "move"
+    assert structure.pivot == "A"
+    assert [(n.ref, n.pin) for n in structure.flows[0].nodes] == [("R1", "1"), ("R2", "1")]
+
+
+def test_two_sources_into_one_new_net_is_a_merge():
+    old = Netlist(nets=(_net("A", _fn("R1", "1")), _net("B", _fn("R2", "1"), code="2")))
+    new = Netlist(nets=(_net("C", _fn("R1", "1"), _fn("R2", "1")),))
+    diff = diff_netlists(old, new)
+
+    assert [s.kind for s in diff.flows] == ["merge"]
+    assert diff.flows[0].pivot == "C"
+
+
+def test_many_to_many_tangle_is_a_neutral_reconnection():
+    """A genuine tangle gets the neutral name and the alphabetically first net as
+    pivot, instead of a fabricated split or merge story."""
+    old = Netlist(nets=(_net("A", _fn("R1", "1"), _fn("R2", "1")), _net("B", _fn("R3", "1"), code="2")))
+    new = Netlist(
+        nets=(_net("C", _fn("R1", "1"), _fn("R3", "1")), _net("D", _fn("R2", "1"), code="2"))
+    )
+    diff = diff_netlists(old, new)
+
+    assert [s.kind for s in diff.flows] == ["reconnection"]
+    assert diff.flows[0].pivot == "A"
+    assert {(f.from_net, f.to_net) for f in diff.flows[0].flows} == {
+        ("A", "C"),
+        ("A", "D"),
+        ("B", "C"),
+    }
+
+
+def test_net_rename_is_not_reported_as_a_flow():
+    """A pure net rename (identical node set) is folded away, not re-told as a move."""
+    nodes = (_fn("R1", "1"), _fn("R2", "1"))
+    old = Netlist(nets=(_net("OLD_NAME", *nodes),))
+    new = Netlist(nets=(_net("NEW_NAME", *nodes),))
+    diff = diff_netlists(old, new)
+
+    assert len(diff.renamed) == 1
+    assert diff.flows == ()
+
+
+def test_pads_on_one_side_only_are_not_flows():
+    """Component add/remove is not reconnection: pads present on one side only."""
+    old = Netlist(nets=(_net("A", _fn("R1", "1")),))
+    new = Netlist(nets=(_net("A", _fn("R1", "1"), _fn("R9", "1")),))
+    assert diff_netlists(old, new).flows == ()
+
+
+def test_pad_becoming_unconnected_is_not_a_flow():
+    """unconnected-* pseudo-nets are ignored: dropping a pad off a net stays a
+    plain node removal."""
+    old = Netlist(nets=(_net("A", _fn("R1", "1"), _fn("R2", "1")),))
+    new = Netlist(
+        nets=(
+            _net("A", _fn("R1", "1")),
+            _net("unconnected-(R2-Pad1)", _fn("R2", "1"), code="2"),
+        )
+    )
+    assert diff_netlists(old, new).flows == ()
+
+
+def test_oversized_cluster_is_not_narrated():
+    """A star wider than MAX_CLUSTER_NETS_FOR_NARRATIVE is a rework, not a story:
+    no structure is emitted and the raw sections keep the full detail."""
+    fan_out = MAX_CLUSTER_NETS_FOR_NARRATIVE  # source + N targets > limit
+    old_nodes = [_fn("R1", str(i)) for i in range(fan_out)]
+    old = Netlist(nets=(_net("S", *old_nodes),))
+    new = Netlist(
+        nets=tuple(
+            _net(f"T{i}", node, code=str(i + 1)) for i, node in enumerate(old_nodes)
+        )
+    )
+    diff = diff_netlists(old, new)
+
+    assert diff.flows == ()
+    assert {net.name for net in diff.added} == {f"T{i}" for i in range(fan_out)}
+    assert {net.name for net in diff.removed} == {"S"}
+
+
+def test_pad_on_two_nets_at_once_is_left_to_the_raw_sections():
+    """Invalid input (same pad on two nets in one netlist) is never guessed at."""
+    old = Netlist(nets=(_net("A", _fn("R1", "1")), _net("B", _fn("R1", "1"), code="2")))
+    new = Netlist(nets=(_net("C", _fn("R1", "1")),))
+    assert correlate_node_flows(old, new) == ()
+
+
+@given(netlists())
+def test_identical_netlists_have_no_flows(netlist):
+    assert diff_netlists(netlist, netlist).flows == ()
+
+
+@given(netlists(), netlists())
+def test_consumed_pairs_are_a_subset_of_the_raw_diff(old, new):
+    """The suppression contract: every (net, ref, pin) a flow consumes must exist
+    in the raw diff, so hiding consumed pads can never hide anything unexplained."""
+    diff = diff_netlists(old, new)
+
+    raw_removals = set()
+    for net in diff.removed:
+        raw_removals.update((net.name, n.ref, n.pin) for n in net.nodes)
+    raw_additions = set()
+    for net in diff.added:
+        raw_additions.update((net.name, n.ref, n.pin) for n in net.nodes)
+    for net_diff in diff.changed:
+        node_changes = compare_node_lists(net_diff.old.nodes, net_diff.new.nodes)
+        raw_removals.update(
+            (net_diff.old.name, n.ref, n.pin) for n in node_changes["removed"]
+        )
+        raw_additions.update(
+            (net_diff.new.name, n.ref, n.pin) for n in node_changes["added"]
+        )
+
+    for structure in diff.flows:
+        assert structure.consumed_removals() <= raw_removals
+        assert structure.consumed_additions() <= raw_additions
+
+
+@given(netlists(), netlists())
+def test_correlate_node_flows_is_antisymmetric(old, new):
+    """Reversing the comparison reverses every flow (same pads, arrows flipped)."""
+
+    def signature(flows, flipped: bool):
+        return {
+            (
+                (flow.to_net, flow.from_net) if flipped else (flow.from_net, flow.to_net),
+                frozenset((n.ref, n.pin) for n in flow.nodes),
+            )
+            for flow in flows
+        }
+
+    forward = correlate_node_flows(old, new)
+    backward = correlate_node_flows(new, old)
+    assert signature(forward, flipped=False) == signature(backward, flipped=True)
+
+
+@given(netlists(), netlists())
+def test_group_flows_partitions_all_flows(old, new):
+    """Grouping keeps every correlated flow at most once and drops only whole
+    oversized clusters, never single flows."""
+    flows = correlate_node_flows(old, new)
+    structures = group_flows(flows)
+
+    narrated = [flow for structure in structures for flow in structure.flows]
+    assert len(narrated) == len(set(narrated))
+    assert set(narrated) <= set(flows)
+    for structure in structures:
+        involved = {f.from_net for f in structure.flows} | {
+            f.to_net for f in structure.flows
+        }
+        assert len(involved) <= MAX_CLUSTER_NETS_FOR_NARRATIVE
+        assert structure.kind in {"split", "merge", "move", "reconnection"}

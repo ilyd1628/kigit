@@ -12,6 +12,7 @@ SUBDIR_FOR_DIFFS = ".kigit_temp"
 REF_SCH_FILENAME = "schematic.kicad_sch"
 POSITION_DELTA_MM = 0.01
 ROTATION_DELTA_DEG = 0.01
+MAX_CLUSTER_NETS_FOR_NARRATIVE = 6
 LOGGER_KEY = "c_logger"
 LOG_DIR = "kigit-log"
 LOG_FILE_NAME = "kigit.log"

@@ -6,10 +6,12 @@
 import re
 from dataclasses import dataclass
 from collections import defaultdict
+from kigit.constants import MAX_CLUSTER_NETS_FOR_NARRATIVE
 from kigit.parser import Net, Node, Component, Netlist, Placement
 from kigit.semantic_categorization import (
     classify_change_impact,
     classify_component_change_impact,
+    classify_net_flow_impact,
     classify_placement_change_impact,
 )
 
@@ -44,6 +46,48 @@ class NetDiff:
 
 
 @dataclass(frozen=True)
+class NodeFlow:
+    """A set of pads that moved together from one net to another."""
+
+    from_net: str
+    to_net: str
+    nodes: tuple[Node, ...]
+
+
+@dataclass(frozen=True)
+class NetStructureChange:
+    """A cluster of correlated node flows, narrated as one structural change.
+
+    `kind` is one of "split" (one source net feeding several targets), "merge"
+    (several sources into one target), "move" (exactly one source and one target)
+    or "reconnection" (a genuinely tangled many-to-many cluster that gets a neutral
+    name instead of a fabricated story). `pivot` is the source of a split/move, the
+    target of a merge, and the alphabetically first involved net of a reconnection.
+    """
+
+    kind: str
+    pivot: str
+    flows: tuple[NodeFlow, ...]
+    impact_tags: tuple[str, ...] = ()
+
+    def consumed_removals(self) -> frozenset[tuple[str, str, str]]:
+        """(net_name, ref, pin) node removals on the old side that this explains."""
+        return frozenset(
+            (flow.from_net, node.ref, node.pin)
+            for flow in self.flows
+            for node in flow.nodes
+        )
+
+    def consumed_additions(self) -> frozenset[tuple[str, str, str]]:
+        """(net_name, ref, pin) node additions on the new side that this explains."""
+        return frozenset(
+            (flow.to_net, node.ref, node.pin)
+            for flow in self.flows
+            for node in flow.nodes
+        )
+
+
+@dataclass(frozen=True)
 class NetlistDiff:
     """Lists added, removed, changed and renamed parts of the NetList."""
 
@@ -51,6 +95,7 @@ class NetlistDiff:
     removed: frozenset[Net]
     changed: frozenset[NetDiff]
     renamed: frozenset[NetRename]
+    flows: tuple[NetStructureChange, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -187,6 +232,145 @@ def _apply_ref_renames_to_netlist(netlist: Netlist, rename_map: dict) -> Netlist
     return Netlist(nets=tuple(renamed_nets))
 
 
+def correlate_node_flows(
+    old: Netlist, new: Netlist, renamed: frozenset = frozenset()
+) -> tuple[NodeFlow, ...]:
+    """Group pads that are present on both sides but sit on a different net.
+
+    Membership is taken per pad key (ref, pin): the net it was on in `old` versus
+    the net it is on in `new`; pads whose net differs are grouped by
+    (from_net, to_net). Pads present on only one side are component add/remove,
+    not reconnection, and are deliberately excluded. Unconnected-* pseudo-nets are
+    ignored on both sides, so a pad that merely becomes unconnected stays a plain
+    node removal. Nets already matched as a `NetRename` are folded (the new name is
+    canonicalised to the old one) so a rename is not re-reported as a total flow.
+
+    Expects `old` to already be component-rename-normalised, exactly as it is at
+    the point diff_netlists calls this.
+    """
+    rename_new_to_old = {r.new.name: r.old.name for r in renamed}
+
+    def _membership(netlist: Netlist, canonical) -> tuple[dict, dict]:
+        net_of_pad: dict[tuple[str, str], str] = {}
+        node_of_pad: dict[tuple[str, str], Node] = {}
+        ambiguous: set[tuple[str, str]] = set()
+        for net in netlist.nets:
+            if _is_unconnected(net):
+                continue
+            name = canonical(net.name)
+            for node in net.nodes:
+                key = (node.ref, node.pin)
+                if net_of_pad.get(key, name) != name:
+                    # A pad on two nets at once is not a valid netlist; no flow
+                    # narrative can be backed for it, so it is left to the raw
+                    # sections rather than guessed at.
+                    ambiguous.add(key)
+                net_of_pad[key] = name
+                node_of_pad[key] = node
+        for key in ambiguous:
+            del net_of_pad[key]
+            del node_of_pad[key]
+        return net_of_pad, node_of_pad
+
+    membership_old, _ = _membership(old, lambda name: name)
+    membership_new, new_node_of_pad = _membership(
+        new, lambda name: rename_new_to_old.get(name, name)
+    )
+
+    moves: dict[tuple[str, str], list[Node]] = defaultdict(list)
+    for pad_key, old_name in membership_old.items():
+        new_name = membership_new.get(pad_key)
+        if new_name is None or new_name == old_name:
+            continue
+        # Report the pad in its destination state (matches the added-nets view).
+        moves[(old_name, new_name)].append(new_node_of_pad[pad_key])
+
+    return tuple(
+        NodeFlow(
+            from_net=from_net,
+            to_net=to_net,
+            nodes=tuple(sorted(nodes, key=lambda n: (n.ref, n.pin))),
+        )
+        for (from_net, to_net), nodes in sorted(moves.items())
+    )
+
+
+def group_flows(flows: tuple[NodeFlow, ...]) -> tuple[NetStructureChange, ...]:
+    """Cluster flows into independent reconnection groups and classify each one.
+
+    Flows are the edges of a directed multigraph over net names; the connected
+    components of its undirected view are independent clusters. One source feeding
+    several targets is a "split", several sources into one target a "merge",
+    exactly one source and one target a "move", and anything many-to-many a
+    neutral "reconnection". A cluster touching more nets than
+    MAX_CLUSTER_NETS_FOR_NARRATIVE is not narrated at all - the raw sections keep
+    telling that story unabridged, so correlation never invents a narrative it
+    cannot back.
+    """
+    if not flows:
+        return ()
+
+    adjacency: dict[str, set[str]] = defaultdict(set)
+    for flow in flows:
+        adjacency[flow.from_net].add(flow.to_net)
+        adjacency[flow.to_net].add(flow.from_net)
+
+    # Connected components over net names (deterministic: seeded in sorted order).
+    component_of: dict[str, int] = {}
+    for seed in sorted(adjacency):
+        if seed in component_of:
+            continue
+        component_id = len(set(component_of.values()))
+        stack = [seed]
+        while stack:
+            net_name = stack.pop()
+            if net_name in component_of:
+                continue
+            component_of[net_name] = component_id
+            stack.extend(adjacency[net_name] - component_of.keys())
+
+    clustered: dict[int, list[NodeFlow]] = defaultdict(list)
+    for flow in flows:
+        clustered[component_of[flow.from_net]].append(flow)
+
+    structures = []
+    for cluster_flows in clustered.values():
+        sources = {flow.from_net for flow in cluster_flows}
+        targets = {flow.to_net for flow in cluster_flows}
+        involved = sources | targets
+
+        if len(involved) > MAX_CLUSTER_NETS_FOR_NARRATIVE:
+            continue
+
+        if len(sources) == 1 and len(targets) == 1:
+            kind, pivot = "move", next(iter(sources))
+        elif len(sources) == 1:
+            # With a single source every edge emanates from it, so the departed
+            # pads partition into the targets by construction: a clean star.
+            kind, pivot = "split", next(iter(sources))
+        elif len(targets) == 1:
+            kind, pivot = "merge", next(iter(targets))
+        else:
+            kind, pivot = "reconnection", min(involved)
+
+        impact_tags = tuple(
+            classify_net_flow_impact(tuple(sorted(sources)), tuple(sorted(targets)))
+        )
+        structures.append(
+            NetStructureChange(
+                kind=kind,
+                pivot=pivot,
+                flows=tuple(
+                    sorted(cluster_flows, key=lambda f: (f.from_net, f.to_net))
+                ),
+                impact_tags=impact_tags,
+            )
+        )
+
+    # Clusters partition net names, so the pivot alone is a total, stable order.
+    return tuple(sorted(structures, key=lambda s: s.pivot))
+
+
 def diff_netlists(old, new, rename_map=None):
     """Returns the netlist of differences of old and new nets.
 
@@ -215,9 +399,18 @@ def diff_netlists(old, new, rename_map=None):
         impact_tags = tuple(classify_change_impact(old_net, new_net, changes))
         changed.add(NetDiff(old=old_net, new=new_net, impact_tags=impact_tags))
 
+    # Additive post-pass, same discipline as rename detection: correlate pads that
+    # changed nets into split/merge narratives. It only adds a story on top of the
+    # buckets above and can never make information disappear.
+    flows = group_flows(correlate_node_flows(old, new, renamed))
+
     # returns a NetListDiff of all the changes.
     return NetlistDiff(
-        added=added, removed=removed, changed=frozenset(changed), renamed=renamed
+        added=added,
+        removed=removed,
+        changed=frozenset(changed),
+        renamed=renamed,
+        flows=flows,
     )
 
 

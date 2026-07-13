@@ -14,6 +14,7 @@ from kigit.parser import Net, Node
 from kigit.semantic_categorization import (
     HIGH_SPEED_KEYWORDS,
     classify_change_impact,
+    classify_net_flow_impact,
     classify_net_properties,
     _is_critical_net,
     _is_power_net,
@@ -478,3 +479,26 @@ def test_classify_placement_tags_are_sorted_and_deduped():
         ROTATION_DELTA_DEG,
     )
     assert tags == ["component-moved", "component-rotated", "side-changed"]
+
+
+# --- classify_net_flow_impact ---------------------------------------------------
+
+
+def test_flow_into_gnd_is_critical_and_ground():
+    tags = classify_net_flow_impact(("+3.3V",), ("GND", "Net-(U1-ADJ)"))
+    assert tags == ["critical-net-involved", "ground-net-involved"]
+
+
+def test_flow_touching_vcc_is_critical_and_power():
+    tags = classify_net_flow_impact(("VCC",), ("SIG_A",))
+    assert tags == ["critical-net-involved", "power-net-involved"]
+
+
+def test_flow_touching_analog_ground_is_ground_only():
+    """AGND is not in the critical list nor a power fragment, but it is ground."""
+    tags = classify_net_flow_impact(("AGND",), ("SIG_A",))
+    assert tags == ["ground-net-involved"]
+
+
+def test_flow_between_neutral_nets_has_no_tags():
+    assert classify_net_flow_impact(("SIG_A",), ("SIG_B", "SIG_C")) == []

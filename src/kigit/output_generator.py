@@ -4,11 +4,13 @@
 # See the LICENSE file in the project root for full license information.
 
 import typer
+from collections import Counter
 from typing import Optional
 from kigit.parser import Node, Net, Component, Placement
 from kigit.diff import (
     NetRename,
     NetlistDiff,
+    NetStructureChange,
     get_net_changes,
     NetDiff,
     SchematicDiff,
@@ -97,8 +99,86 @@ def _format_section(lines: list[str]) -> str:
     return "\n".join(lines) + "\n" + SECTION_SEPARATOR + "\n"
 
 
-def generate_net_section(nets: frozenset[Net], section_type: str) -> str:
-    """Generate a formatted net section, with added or removed nodes, defined through the section_type."""
+def _pins(count: int) -> str:
+    return f"{count} pin{'s' if count != 1 else ''}"
+
+
+def _flow_summary(structure: NetStructureChange) -> str:
+    """One-line narrative for a net structure change."""
+    if structure.kind == "split":
+        targets = ", ".join(
+            f"'{flow.to_net}' ({_pins(len(flow.nodes))})" for flow in structure.flows
+        )
+        return f"Net split: '{structure.pivot}' → {targets}"
+    if structure.kind == "merge":
+        sources = ", ".join(
+            f"'{flow.from_net}' ({_pins(len(flow.nodes))})" for flow in structure.flows
+        )
+        return f"Net merge: {sources} → '{structure.pivot}'"
+    if structure.kind == "move":
+        total = sum(len(flow.nodes) for flow in structure.flows)
+        return (
+            f"Nodes moved: '{structure.flows[0].from_net}' → "
+            f"'{structure.flows[0].to_net}' ({_pins(total)})"
+        )
+    involved = sorted(
+        {flow.from_net for flow in structure.flows}
+        | {flow.to_net for flow in structure.flows}
+    )
+    total = sum(len(flow.nodes) for flow in structure.flows)
+    names = ", ".join(f"'{name}'" for name in involved)
+    return f"Net reconnection: {names} ({_pins(total)} reconnected)"
+
+
+def generate_flow_section(flows: tuple[NetStructureChange, ...]) -> str:
+    """Generate the net-structure section: splits, merges, moves and reconnections.
+
+    Rendered before the raw added/removed/changed sections because it carries the
+    narrative those sections refer to; every moved pad is listed exactly once, here.
+    """
+    if not flows:
+        return ""
+
+    lines = [
+        typer.style("Net Structure Changes:", fg=typer.colors.BRIGHT_CYAN, bold=True)
+    ]
+    for structure in flows:
+        lines.append(
+            typer.style(f"\t{_flow_summary(structure)}", fg=typer.colors.BRIGHT_CYAN)
+        )
+        if structure.impact_tags:
+            lines.append(
+                typer.style(
+                    f"\t\t* impact: {', '.join(structure.impact_tags)}",
+                    fg=typer.colors.CYAN,
+                )
+            )
+        if structure.kind == "move":
+            # A move has exactly one source and one target, both already named in
+            # the summary line, so the pads are listed without repeating them.
+            for flow in structure.flows:
+                for node in flow.nodes:
+                    lines.append(f"\t\t• {_format_node(node)}")
+        else:
+            for flow in structure.flows:
+                lines.append(f"\t\t'{flow.from_net}' → '{flow.to_net}':")
+                for node in flow.nodes:
+                    lines.append(f"\t\t\t• {_format_node(node)}")
+
+    return _format_section(lines)
+
+
+def generate_net_section(
+    nets: frozenset[Net],
+    section_type: str,
+    consumed: frozenset = frozenset(),
+) -> str:
+    """Generate a formatted net section, with added or removed nodes, defined through the section_type.
+
+    `consumed` holds (net_name, ref, pin) triples that are already narrated in the
+    net-structure section; those pads are not re-listed here, only counted in a
+    pointer line, so every moved pad appears exactly once in the whole output.
+    """
     # If no nets are given, it returns an empty string.
     if not nets:
         return ""
@@ -116,10 +196,23 @@ def generate_net_section(nets: frozenset[Net], section_type: str) -> str:
     # lines gets appended with the (color) formatted net element name.
     for net in sorted(nets, key=lambda n: n.name):
         lines.append(typer.style(f"\tNet '{net.name}':", fg=color))
+        visible = [
+            node for node in net.nodes if (net.name, node.ref, node.pin) not in consumed
+        ]
         # The list lines gets appended by each node and either + or - depending on the section type.
-        for node in net.nodes:
+        for node in visible:
             prefix = "+ " if section_type == "added" else "- "
             lines.append(f"\t\t{prefix}{_format_node(node)}")
+        hidden = len(net.nodes) - len(visible)
+        if hidden:
+            direction = "arrived from" if section_type == "added" else "moved to"
+            lines.append(
+                typer.style(
+                    f"\t\t({hidden} node(s) {direction} other nets"
+                    " — see 'Net Structure Changes')",
+                    dim=True,
+                )
+            )
 
     # returns header title, body, the list lines and the section separator.
     header = typer.style(f"{section_type.title()} Nets:", fg=color, bold=True)
@@ -185,8 +278,49 @@ def generate_node_changes(node_changes: dict) -> str:
     return "\n".join(lines)
 
 
-def generate_changed_section(changed_diffs: frozenset[NetDiff]) -> str:
-    """Generate output for changed nets."""
+def _without_consumed_node_changes(
+    net_name: str,
+    node_changes: dict,
+    consumed_additions: frozenset,
+    consumed_removals: frozenset,
+) -> tuple[dict, int]:
+    """Drop node adds/removals already narrated as flows; count what was dropped.
+
+    Attribute-level node changes are never suppressed - a flow explains a pad's
+    relocation, not a pin-type or pin-function edit.
+    """
+    added = [
+        node
+        for node in node_changes.get("added", [])
+        if (net_name, node.ref, node.pin) not in consumed_additions
+    ]
+    removed = [
+        node
+        for node in node_changes.get("removed", [])
+        if (net_name, node.ref, node.pin) not in consumed_removals
+    ]
+    hidden = (len(node_changes.get("added", [])) - len(added)) + (
+        len(node_changes.get("removed", [])) - len(removed)
+    )
+    filtered = {
+        "added": added,
+        "removed": removed,
+        "changed": node_changes.get("changed", []),
+    }
+    return filtered, hidden
+
+
+def generate_changed_section(
+    changed_diffs: frozenset[NetDiff],
+    consumed_additions: frozenset = frozenset(),
+    consumed_removals: frozenset = frozenset(),
+) -> str:
+    """Generate output for changed nets.
+
+    `consumed_additions`/`consumed_removals` hold (net_name, ref, pin) triples that
+    are already narrated in the net-structure section; those node changes are not
+    re-listed here, only counted in a pointer line.
+    """
     # If nothing changed an empty string gets returned.
     if not changed_diffs:
         return ""
@@ -224,7 +358,20 @@ def generate_changed_section(changed_diffs: frozenset[NetDiff]) -> str:
         # if nodes changed, they get formatted added aswell.
         for field_name, change_info in changes.items():
             if field_name == "nodes":
-                lines.append(generate_node_changes(change_info))
+                filtered, hidden = _without_consumed_node_changes(
+                    old_net.name, change_info, consumed_additions, consumed_removals
+                )
+                node_lines = generate_node_changes(filtered)
+                if node_lines:
+                    lines.append(node_lines)
+                if hidden:
+                    lines.append(
+                        typer.style(
+                            f"\t\t({hidden} node change(s) explained under"
+                            " 'Net Structure Changes')",
+                            dim=True,
+                        )
+                    )
             else:
                 lines.append(
                     f"\t\t* {field_name}: {change_info['old']} → {change_info['new']}"
@@ -403,12 +550,33 @@ def generate_output(netlist_diff: NetlistDiff, verbose: bool) -> str:
 
     sections = []
 
-    # appends all changes together (added, removed, changed and renamed nets).
-    added_section = generate_net_section(netlist_diff.added, "added")
-    removed_section = generate_net_section(netlist_diff.removed, "removed")
-    changed_section = generate_changed_section(netlist_diff.changed)
+    # Every pad a flow explains is listed once in the structure section and only
+    # counted in the raw sections below.
+    consumed_additions = frozenset().union(
+        *(structure.consumed_additions() for structure in netlist_diff.flows)
+    )
+    consumed_removals = frozenset().union(
+        *(structure.consumed_removals() for structure in netlist_diff.flows)
+    )
+
+    # appends all changes together (structure, added, removed, changed and renamed nets).
+    flow_section = generate_flow_section(netlist_diff.flows)
+    added_section = generate_net_section(
+        netlist_diff.added, "added", consumed=consumed_additions
+    )
+    removed_section = generate_net_section(
+        netlist_diff.removed, "removed", consumed=consumed_removals
+    )
+    changed_section = generate_changed_section(
+        netlist_diff.changed,
+        consumed_additions=consumed_additions,
+        consumed_removals=consumed_removals,
+    )
     renamed_secion = generate_renamed_section(netlist_diff.renamed)
 
+    # The structure section leads: it is the narrative the other sections refer to.
+    if flow_section:
+        sections.append(flow_section)
     if added_section:
         sections.append(added_section)
     if removed_section:
@@ -424,9 +592,36 @@ def generate_output(netlist_diff: NetlistDiff, verbose: bool) -> str:
     )
 
 
+_FLOW_KIND_BRIEF_LABELS = (
+    ("split", "net split(s)"),
+    ("merge", "net merge(s)"),
+    ("move", "node move(s)"),
+    ("reconnection", "net reconnection(s)"),
+)
+
+
+def _summarize_flows(flows: tuple[NetStructureChange, ...]) -> str:
+    """'1 net split(s), 2 node move(s)' - counts per kind, in a stable order."""
+    counts = Counter(structure.kind for structure in flows)
+    return ", ".join(
+        f"{counts[kind]} {label}"
+        for kind, label in _FLOW_KIND_BRIEF_LABELS
+        if counts[kind]
+    )
+
+
 def _generate_brief_output(netlist_diff: NetlistDiff) -> str:
     """Generate a brief output of the netlist differences."""
     lines = []
+    # The structure line leads: it is the narrative the other counters refer to.
+    if netlist_diff.flows:
+        lines.append(
+            typer.style(
+                f"⇄ {_summarize_flows(netlist_diff.flows)}",
+                fg=typer.colors.BRIGHT_CYAN,
+                bold=True,
+            )
+        )
     # It looks if something was added/removed/changed/renamed and counts the responding elements.
     if netlist_diff.added:
         lines.append(
@@ -491,9 +686,7 @@ def generate_placement_add_remove_section(
 
     lines = [typer.style(f"{section_type.title()} Placements:", fg=color, bold=True)]
     for placement in sorted(placements, key=lambda p: p.ref):
-        lines.append(
-            typer.style(f"\t{sign} {_format_placement(placement)}", fg=color)
-        )
+        lines.append(typer.style(f"\t{sign} {_format_placement(placement)}", fg=color))
 
     return _format_section(lines)
 
@@ -586,7 +779,7 @@ def _generate_brief_placement_output(placement_diff: PlacementDiff) -> str:
 
 
 def _netlist_has_changes(d: NetlistDiff) -> bool:
-    return bool(d.added or d.removed or d.changed or d.renamed)
+    return bool(d.added or d.removed or d.changed or d.renamed or d.flows)
 
 
 def _schematic_has_changes(d: SchematicDiff) -> bool:
