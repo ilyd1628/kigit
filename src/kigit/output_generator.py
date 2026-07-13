@@ -28,9 +28,6 @@ from kigit.semantic_categorization import (
     placement_distance_mm,
 )
 
-SECTION_SEPARATOR = "========================================="
-
-
 def _format_ref_info(info: RefInfo) -> str:
     """The ref label, plus '(sha, date)' when that metadata is available."""
     details = [part for part in (info.short_sha, info.when) if part]
@@ -62,7 +59,7 @@ def generate_header(header: Optional[DiffHeader], verbose: bool) -> str:
                 fg=typer.colors.YELLOW,
             )
         )
-    return _format_section(lines) if verbose else "\n".join(lines) + "\n"
+    return "\n".join(lines) + "\n"
 
 
 def _pin_function_base(pin_function: Optional[str]) -> str:
@@ -95,8 +92,12 @@ def _format_node(node: Node) -> str:
 
 
 def _format_section(lines: list[str]) -> str:
-    """Join section lines and terminate with one separator line. No padding blank lines."""
-    return "\n".join(lines) + "\n" + SECTION_SEPARATOR + "\n"
+    """Join section lines into one block, ending with a single newline.
+
+    Sections carry their own bold colored headers, so no ruler line is added;
+    blocks are separated by one blank line where they are composed.
+    """
+    return "\n".join(lines) + "\n"
 
 
 def _pins(count: int) -> str:
@@ -499,7 +500,9 @@ def generate_schematic_output(schematic_diff: SchematicDiff, verbose: bool) -> s
             sections.append(section)
 
     return (
-        "".join(sections) if sections else STATUS_MESSAGES["NO_CHANGES_TO_SHOW_MESSAGE"]
+        "\n".join(sections)
+        if sections
+        else STATUS_MESSAGES["NO_CHANGES_TO_SHOW_MESSAGE"]
     )
 
 
@@ -588,7 +591,9 @@ def generate_output(netlist_diff: NetlistDiff, verbose: bool) -> str:
 
     # if something changed it outputs the formatted changes, else it exits with no changes status message.
     return (
-        "".join(sections) if sections else STATUS_MESSAGES["NO_CHANGES_TO_SHOW_MESSAGE"]
+        "\n".join(sections)
+        if sections
+        else STATUS_MESSAGES["NO_CHANGES_TO_SHOW_MESSAGE"]
     )
 
 
@@ -744,7 +749,9 @@ def generate_placement_output(placement_diff: PlacementDiff, verbose: bool) -> s
             sections.append(section)
 
     return (
-        "".join(sections) if sections else STATUS_MESSAGES["NO_CHANGES_TO_SHOW_MESSAGE"]
+        "\n".join(sections)
+        if sections
+        else STATUS_MESSAGES["NO_CHANGES_TO_SHOW_MESSAGE"]
     )
 
 
@@ -805,7 +812,7 @@ def generate_project_output(
 
     if not comp_changes and not net_changes and not placement_changes:
         parts.append(STATUS_MESSAGES["NO_CHANGES_TO_SHOW_MESSAGE"])
-        return "\n".join(part.rstrip("\n") for part in parts)
+        return "\n\n".join(part.rstrip("\n") for part in parts)
 
     if comp_changes:  # components first: "did a part change?" is the usual question
         parts.append(generate_schematic_output(project_diff.schematic, verbose))
@@ -816,4 +823,4 @@ def generate_project_output(
 
     # Exactly one line break between blocks, regardless of whether each block ends with a
     # separator (verbose) or a bare counter line (brief).
-    return "\n".join(part.rstrip("\n") for part in parts)
+    return "\n\n".join(part.rstrip("\n") for part in parts)
