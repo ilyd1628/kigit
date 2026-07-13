@@ -28,32 +28,33 @@ from kigit.semantic_categorization import (
 SECTION_SEPARATOR = "========================================="
 
 
-def format_pin_function(pin_function: Optional[str]) -> str:
-    """Extract and format pin function from KiCad format."""
-    # if no pin_function is existing it returns with an empty string.
+def _pin_function_base(pin_function: Optional[str]) -> str:
+    """Strip the auto-numbered '_<pin>' suffix KiCad appends to pin functions.
+
+    'GND_4' -> 'GND', '~{SHDN}_5' -> '~{SHDN}'; a function without a suffix is
+    returned unchanged, and a missing function becomes ''.
+    """
     if not pin_function:
         return ""
-
-    # Otherwise it looks if "_" is in the pin function.
-    # If yes, it splits the pin function at the point and writes everything without the last segment splitted at "_" as pin function.
-    # Else it uses the normal pin function.
-    base_function = (
-        pin_function[: pin_function.rfind("_")] if "_" in pin_function else pin_function
-    )
-    # returns the formatted pin function.
-    return f"with {base_function} function "
+    if "_" in pin_function:
+        return pin_function[: pin_function.rfind("_")]
+    return pin_function
 
 
-def format_node(node: Node, prefix: str = "") -> str:
-    """Format a single node for display."""
-    pin_func = format_pin_function(node.pin_function)
-    # returns a formatted form of a node, with reference, pin, pin function and pintype, pin function being optional.
-    return f"{prefix}Element {node.ref} on pin {node.pin} {pin_func}and {node.pintype} type."
+def _format_node(node: Node) -> str:
+    """Canonical one-line node format: '<ref> pin <pin> (<function>, <type>)'.
 
-
-def format_net_nodes(nodes: tuple[Node, ...], prefix: str = "") -> str:
-    """Format all nodes in a net."""
-    return "\n".join(format_node(node, prefix) for node in nodes)
+    Every section that prints a node (added/removed nets and the changed-net node
+    lists) uses this one formatter, so the same pad reads identically everywhere.
+    The parenthetical is built from the fields that are present only: a pad with no
+    pin function renders as 'R4 pin 2 (passive)' - no filler text and no dangling
+    connectives.
+    """
+    details = [
+        part for part in (_pin_function_base(node.pin_function), node.pintype) if part
+    ]
+    text = f"{node.ref} pin {node.pin}"
+    return f"{text} ({', '.join(details)})" if details else text
 
 
 def _format_section(lines: list[str]) -> str:
@@ -83,7 +84,7 @@ def generate_net_section(nets: frozenset[Net], section_type: str) -> str:
         # The list lines gets appended by each node and either + or - depending on the section type.
         for node in net.nodes:
             prefix = "+ " if section_type == "added" else "- "
-            lines.append(f"\t\t{prefix}{format_node(node)}")
+            lines.append(f"\t\t{prefix}{_format_node(node)}")
 
     # returns header title, body, the list lines and the section separator.
     header = typer.style(f"{section_type.title()} Nets:", fg=color, bold=True)
@@ -119,7 +120,7 @@ def generate_node_changes(node_changes: dict) -> str:
         for node in node_changes["added"]:
             lines.append(
                 typer.style(
-                    f"\t\t\t+ {node.ref} pin {node.pin} ({node.pin_function or 'no function'}, {node.pintype})",
+                    f"\t\t\t+ {_format_node(node)}",
                     fg=typer.colors.GREEN,
                 )
             )
@@ -140,7 +141,7 @@ def generate_node_changes(node_changes: dict) -> str:
         for node in node_changes["removed"]:
             lines.append(
                 typer.style(
-                    f"\t\t\t- {node.ref} pin {node.pin} ({node.pin_function or 'no function'}, {node.pintype})",
+                    f"\t\t\t- {_format_node(node)}",
                     fg=typer.colors.RED,
                 )
             )

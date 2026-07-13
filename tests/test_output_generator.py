@@ -8,6 +8,7 @@ import re
 from hypothesis import given
 
 from kigit.diff import (
+    NetDiff,
     NetlistDiff,
     NetRename,
     ProjectDiff,
@@ -15,6 +16,9 @@ from kigit.diff import (
     diff_components,
 )
 from kigit.output_generator import (
+    _format_node,
+    generate_changed_section,
+    generate_net_section,
     generate_output,
     generate_project_output,
     generate_schematic_output,
@@ -23,7 +27,7 @@ from kigit.parser import Net
 from kigit.constants import STATUS_MESSAGES
 from kigit.parser import Node
 
-from strategies import netlists, component_tuples
+from strategies import netlists, component_tuples, nodes
 
 _re_ANSI = re.compile(r"\x1b\[[0-9;]*m")
 
@@ -94,6 +98,60 @@ def test_brief_counts_match_diff_sizes(old, new):
         assert f"{len(diff.removed)} net(s) removed" in out
     if diff.changed:
         assert f"{len(diff.changed)} net(s) changed" in out
+
+
+# --- canonical node formatting ------------------------------------------------
+
+
+def test_format_node_with_function_and_type():
+    """A pad with both fields renders '<ref> pin <pin> (<function>, <type>)'."""
+    node = Node(ref="U1", pin="2", pin_function="ADJ_2", pintype="input")
+    assert _format_node(node) == "U1 pin 2 (ADJ, input)"
+
+
+def test_format_node_strips_kicad_pin_suffix():
+    """KiCad's auto-numbered '_<pin>' suffix is stripped from the pin function."""
+    node = Node(ref="U1", pin="5", pin_function="~{SHDN}_5", pintype="input")
+    assert _format_node(node) == "U1 pin 5 (~{SHDN}, input)"
+
+
+def test_format_node_without_function_has_no_filler_grammar():
+    """The no-function case renders from present fields only (grammar regression
+    guard: no 'no function' filler, no dangling 'and')."""
+    node = Node(ref="R4", pin="2", pin_function=None, pintype="passive")
+    assert _format_node(node) == "R4 pin 2 (passive)"
+
+
+def test_format_node_without_function_and_type_is_bare():
+    """With neither function nor type there is no empty parenthetical."""
+    node = Node(ref="R4", pin="2", pin_function=None, pintype="")
+    assert _format_node(node) == "R4 pin 2"
+
+
+@given(nodes)
+def test_format_node_never_emits_filler_or_dangling_connectives(node):
+    """For any node the canonical format has no filler words or legacy phrasing."""
+    text = _format_node(node)
+    assert "no function" not in text
+    assert " and " not in text
+    assert "Element" not in text
+    assert text.startswith(f"{node.ref} pin {node.pin}")
+
+
+def test_added_net_and_changed_net_use_identical_node_format():
+    """The same pad must read identically in every section of the output."""
+    node = Node(ref="U2", pin="1", pin_function="GND_1", pintype="power_in")
+    added_net = Net(code="1", name="GND", net_class="Default", nodes=(node,))
+    added_out = _strip_ansi(generate_net_section(frozenset({added_net}), "added"))
+
+    old = Net(code="1", name="X", net_class="Default", nodes=(node,))
+    new = Net(code="1", name="X", net_class="Default", nodes=())
+    changed_out = _strip_ansi(
+        generate_changed_section(frozenset({NetDiff(old=old, new=new)}))
+    )
+
+    assert "+ U2 pin 1 (GND, power_in)" in added_out
+    assert "- U2 pin 1 (GND, power_in)" in changed_out
 
 
 def test_renamed_section_empty_is_blank():
