@@ -318,3 +318,83 @@ def test_project_output_empty_when_no_placement_and_no_other_changes():
     assert generate_project_output(project, verbose=True) == STATUS_MESSAGES[
         "NO_CHANGES_TO_SHOW_MESSAGE"
     ]
+
+
+# --- comparison header --------------------------------------------------------
+
+from kigit.git_operations import DiffHeader, RefInfo
+from kigit.output_generator import generate_header
+
+
+def test_header_shows_base_arrow_target_with_metadata():
+    """The header spells out base -> target with short SHAs and dates."""
+    header = DiffHeader(
+        old=RefInfo(label="HEAD", short_sha="c34c650", when="2026-07-12"),
+        new=RefInfo(label="HEAD~5", short_sha="df28a37", when="2026-06-27"),
+    )
+    out = _strip_ansi(generate_header(header, verbose=True))
+    assert (
+        "Comparing 'HEAD' (c34c650, 2026-07-12) → 'HEAD~5' (df28a37, 2026-06-27)"
+        in out
+    )
+
+
+def test_header_flags_reverse_chronological_comparison():
+    """When the target predates the base the header says so explicitly."""
+    header = DiffHeader(
+        old=RefInfo(label="HEAD", short_sha="aaa1111"),
+        new=RefInfo(label="HEAD~5", short_sha="bbb2222"),
+        reverse_chronological=True,
+    )
+    out = _strip_ansi(generate_header(header, verbose=False))
+    assert "reverse-chronological" in out
+    assert "'HEAD~5' is an ancestor of 'HEAD'" in out
+    assert "newer → older" in out
+
+
+def test_header_without_reverse_flag_has_no_note():
+    header = DiffHeader(old=RefInfo(label="HEAD"), new=RefInfo(label="working tree"))
+    out = _strip_ansi(generate_header(header, verbose=False))
+    assert "reverse-chronological" not in out
+
+
+def test_header_for_working_tree_has_no_metadata_parenthetical():
+    """The working tree has no SHA/date, so its label renders bare."""
+    header = DiffHeader(
+        old=RefInfo(label="HEAD", short_sha="aaa1111", when="2026-07-12"),
+        new=RefInfo(label="working tree"),
+    )
+    out = _strip_ansi(generate_header(header, verbose=False))
+    assert "→ 'working tree'" in out
+    assert "'working tree' (" not in out
+
+
+def test_generate_header_none_is_blank():
+    assert generate_header(None, verbose=True) == ""
+    assert generate_header(None, verbose=False) == ""
+
+
+def test_project_output_prepends_header_even_without_changes():
+    """The header tells the user what was compared, also when nothing changed."""
+    header = DiffHeader(old=RefInfo(label="HEAD"), new=RefInfo(label="working tree"))
+    project = ProjectDiff(netlist=_EMPTY_NET, schematic=_EMPTY_SCH)
+    out = _strip_ansi(generate_project_output(project, verbose=True, header=header))
+    assert out.startswith("Comparing 'HEAD' → 'working tree'")
+    assert STATUS_MESSAGES["NO_CHANGES_TO_SHOW_MESSAGE"] in out
+
+
+def test_project_output_header_comes_before_sections():
+    header = DiffHeader(old=RefInfo(label="A"), new=RefInfo(label="B"))
+    diff = _placement_diff((_pl("U1"),), (_pl("U1", side="bottom"),))
+    project = ProjectDiff(netlist=_EMPTY_NET, schematic=_EMPTY_SCH, placement=diff)
+    out = _strip_ansi(generate_project_output(project, verbose=True, header=header))
+    assert out.index("Comparing 'A' → 'B'") < out.index("Placement Changes:")
+
+
+def test_project_output_without_header_is_unchanged():
+    """Callers that pass no header get exactly the previous output."""
+    project = ProjectDiff(netlist=_EMPTY_NET, schematic=_EMPTY_SCH)
+    assert (
+        generate_project_output(project, verbose=True)
+        == STATUS_MESSAGES["NO_CHANGES_TO_SHOW_MESSAGE"]
+    )

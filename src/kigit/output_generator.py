@@ -19,6 +19,7 @@ from kigit.diff import (
     ProjectDiff,
 )
 from kigit.constants import STATUS_MESSAGES
+from kigit.git_operations import DiffHeader, RefInfo
 from kigit.semantic_categorization import (
     classify_net_properties,
     classify_component_properties,
@@ -26,6 +27,40 @@ from kigit.semantic_categorization import (
 )
 
 SECTION_SEPARATOR = "========================================="
+
+
+def _format_ref_info(info: RefInfo) -> str:
+    """The ref label, plus '(sha, date)' when that metadata is available."""
+    details = [part for part in (info.short_sha, info.when) if part]
+    return f"'{info.label}' ({', '.join(details)})" if details else f"'{info.label}'"
+
+
+def generate_header(header: Optional[DiffHeader], verbose: bool) -> str:
+    """One-line comparison anchor: which state is the base, which is the target.
+
+    Arrows everywhere in the diff read base -> target, so the header spells that
+    direction out with short SHAs and dates, and calls it out explicitly when the
+    target predates the base (e.g. `-c1 HEAD -c2 HEAD~5`), where every arrow in the
+    diff reads newer -> older.
+    """
+    if header is None:
+        return ""
+
+    lines = [
+        typer.style(
+            f"Comparing {_format_ref_info(header.old)} → {_format_ref_info(header.new)}",
+            bold=True,
+        )
+    ]
+    if header.reverse_chronological:
+        lines.append(
+            typer.style(
+                f"\t(reverse-chronological: '{header.new.label}' is an ancestor of "
+                f"'{header.old.label}', so arrows read newer → older)",
+                fg=typer.colors.YELLOW,
+            )
+        )
+    return _format_section(lines) if verbose else "\n".join(lines) + "\n"
 
 
 def _pin_function_base(pin_function: Optional[str]) -> str:
@@ -562,16 +597,23 @@ def _placement_has_changes(d: PlacementDiff) -> bool:
     return bool(d.added or d.removed or d.changed)
 
 
-def generate_project_output(project_diff: ProjectDiff, verbose: bool) -> str:
+def generate_project_output(
+    project_diff: ProjectDiff, verbose: bool, header: Optional[DiffHeader] = None
+) -> str:
     """Render the combined component + netlist + placement diff for `kigit diff`."""
     comp_changes = _schematic_has_changes(project_diff.schematic)
     net_changes = _netlist_has_changes(project_diff.netlist)
     placement_changes = _placement_has_changes(project_diff.placement)
 
-    if not comp_changes and not net_changes and not placement_changes:
-        return STATUS_MESSAGES["NO_CHANGES_TO_SHOW_MESSAGE"]
-
     parts = []
+    header_text = generate_header(header, verbose)
+    if header_text:
+        parts.append(header_text)
+
+    if not comp_changes and not net_changes and not placement_changes:
+        parts.append(STATUS_MESSAGES["NO_CHANGES_TO_SHOW_MESSAGE"])
+        return "\n".join(part.rstrip("\n") for part in parts)
+
     if comp_changes:  # components first: "did a part change?" is the usual question
         parts.append(generate_schematic_output(project_diff.schematic, verbose))
     if net_changes:
