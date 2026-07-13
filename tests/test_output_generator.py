@@ -461,7 +461,10 @@ def test_verbose_output_narrates_the_split_and_lists_each_pad_exactly_once():
     out = _strip_ansi(generate_output(diff, verbose=True))
 
     assert "Net Structure Changes:" in out
-    assert "Net split: '+3.3V' → 'GND' (3 pins), 'Net-(U1-ADJ)' (3 pins)" in out
+    assert (
+        "Net split: '+3.3V' → 'GND' (3 pins, new), 'Net-(U1-ADJ)' (3 pins, new)"
+        in out
+    )
     assert "* impact: critical-net-involved, ground-net-involved" in out
 
     # Every moved pad is told exactly once - in the flow narrative.
@@ -475,13 +478,12 @@ def test_verbose_output_narrates_the_split_and_lists_each_pad_exactly_once():
     ):
         assert out.count(pad) == 1, pad
 
-    # The raw sections keep their headers plus a pointer, not duplicate listings.
-    assert out.count("(3 nodes arrived from other nets — see 'Net Structure Changes')") == 2
-    assert "(6 node changes explained under 'Net Structure Changes')" in out
-
-    # The narrative leads; the sections it explains follow.
-    assert out.index("Net Structure Changes:") < out.index("Added Nets:")
-    assert out.index("Added Nets:") < out.index("Changed Nets:")
+    # Both raw sections are fully explained by the narrative: the '(new)'
+    # annotations replace the Added Nets entries and the '+3.3V' entry folds
+    # entirely, so nothing is told twice, not even as a pointer.
+    assert "Added Nets:" not in out
+    assert "Changed Nets:" not in out
+    assert "see 'Net Structure Changes'" not in out
 
 
 def test_brief_output_counts_the_split():
@@ -512,7 +514,8 @@ def test_partial_suppression_keeps_unexplained_pads_visible():
     assert [s.kind for s in diff.flows] == ["move"]
 
     out = _strip_ansi(generate_output(diff, verbose=True))
-    assert "Nodes moved: 'A' → 'C' (1 pin)" in out
+    assert "Nodes moved: 'A' → 'C' (1 pin, new)" in out
+    assert "Added Nets:" not in out  # 'C' is fully told by the move line
     assert "- R2 pin 1 (passive)" in out  # the unexplained removal stays visible
     assert "(1 node change explained under 'Net Structure Changes')" in out
     assert out.count("R1 pin 1 (passive)") == 1
@@ -600,3 +603,68 @@ def test_verbose_project_output_opens_with_the_summary_block():
     out = _strip_ansi(generate_project_output(_lt1762_project_diff(), verbose=True))
     assert out.index("! impact:") < out.index("Changed Components:")
     assert out.index("Changed Components:") < out.index("Net Structure Changes:")
+
+
+def test_merge_annotates_removed_sources_and_folds_the_removed_section():
+    """Sources that vanished into the merge are told once, as '(removed)'."""
+    old = Netlist(
+        nets=(
+            _flow_net("AGND", _flow_node("R1", "1")),
+            _flow_net("DGND", _flow_node("R2", "1"), code="2"),
+            _flow_net("GND", _flow_node("U1", "4"), code="3"),
+        )
+    )
+    new = Netlist(
+        nets=(
+            _flow_net(
+                "GND", _flow_node("R1", "1"), _flow_node("R2", "1"), _flow_node("U1", "4")
+            ),
+        )
+    )
+    diff = diff_netlists(old, new)
+    assert [s.kind for s in diff.flows] == ["merge"]
+
+    out = _strip_ansi(generate_output(diff, verbose=True))
+    assert "Net merge: 'AGND' (1 pin, removed), 'DGND' (1 pin, removed) → 'GND'" in out
+    assert "Removed Nets:" not in out
+    assert out.count("R1 pin 1 (passive)") == 1
+
+
+def test_changed_net_with_a_field_change_is_not_folded():
+    """A net whose net_class also changed keeps its entry: the flow explains the
+    pad move, not the field edit."""
+    old = Netlist(
+        nets=(
+            Net(
+                code="1",
+                name="A",
+                net_class="Default",
+                nodes=(_flow_node("R1", "1"), _flow_node("R2", "1")),
+            ),
+        )
+    )
+    new = Netlist(
+        nets=(
+            Net(code="1", name="A", net_class="Power", nodes=(_flow_node("R2", "1"),)),
+            _flow_net("C", _flow_node("R1", "1"), code="2"),
+        )
+    )
+    diff = diff_netlists(old, new)
+    assert [s.kind for s in diff.flows] == ["move"]
+
+    out = _strip_ansi(generate_output(diff, verbose=True))
+    assert "Net 'A':" in out
+    assert "* net_class: Default → Power" in out
+    assert "(1 node change explained under 'Net Structure Changes')" in out
+    assert out.count("R1 pin 1 (passive)") == 1
+
+
+def test_empty_added_net_is_still_listed():
+    """Folding only applies to nets the narrative explains; a genuinely empty
+    added net has no flows and stays visible."""
+    diff = diff_netlists(
+        Netlist(nets=()), Netlist(nets=(_flow_net("SPARE"),))
+    )
+    out = _strip_ansi(generate_output(diff, verbose=True))
+    assert "Added Nets:" in out
+    assert "Net 'SPARE':" in out

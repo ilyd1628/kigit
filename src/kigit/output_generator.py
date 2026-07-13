@@ -135,38 +135,73 @@ _IMPACT_TAG_SEVERITY = (
 )
 
 
-def _flow_summary(structure: NetStructureChange) -> str:
+def _net_label(
+    name: str,
+    new_nets: frozenset = frozenset(),
+    gone_nets: frozenset = frozenset(),
+    pins: Optional[int] = None,
+) -> str:
+    """A quoted net name, annotated with pin count and lifecycle when relevant.
+
+    "'GND' (3 pins, new)" carries what a separate Added Nets entry would have
+    said, so a net whose every pad the flow narrative already tells needs no
+    second listing.
+    """
+    status = "new" if name in new_nets else "removed" if name in gone_nets else None
+    details = [
+        detail
+        for detail in (_count(pins, "pin") if pins is not None else None, status)
+        if detail
+    ]
+    return f"'{name}' ({', '.join(details)})" if details else f"'{name}'"
+
+
+def _flow_summary(
+    structure: NetStructureChange,
+    new_nets: frozenset = frozenset(),
+    gone_nets: frozenset = frozenset(),
+) -> str:
     """One-line narrative for a net structure change."""
     if structure.kind == "split":
         targets = ", ".join(
-            f"'{flow.to_net}' ({_count(len(flow.nodes), 'pin')})" for flow in structure.flows
+            _net_label(flow.to_net, new_nets, gone_nets, pins=len(flow.nodes))
+            for flow in structure.flows
         )
-        return f"Net split: '{structure.pivot}' → {targets}"
+        source = _net_label(structure.pivot, new_nets, gone_nets)
+        return f"Net split: {source} → {targets}"
     if structure.kind == "merge":
         sources = ", ".join(
-            f"'{flow.from_net}' ({_count(len(flow.nodes), 'pin')})" for flow in structure.flows
+            _net_label(flow.from_net, new_nets, gone_nets, pins=len(flow.nodes))
+            for flow in structure.flows
         )
-        return f"Net merge: {sources} → '{structure.pivot}'"
+        target = _net_label(structure.pivot, new_nets, gone_nets)
+        return f"Net merge: {sources} → {target}"
     if structure.kind == "move":
         total = sum(len(flow.nodes) for flow in structure.flows)
-        return (
-            f"Nodes moved: '{structure.flows[0].from_net}' → "
-            f"'{structure.flows[0].to_net}' ({_count(total, 'pin')})"
-        )
+        source = _net_label(structure.flows[0].from_net, new_nets, gone_nets)
+        target = _net_label(structure.flows[0].to_net, new_nets, gone_nets, pins=total)
+        return f"Nodes moved: {source} → {target}"
     involved = sorted(
         {flow.from_net for flow in structure.flows}
         | {flow.to_net for flow in structure.flows}
     )
     total = sum(len(flow.nodes) for flow in structure.flows)
-    names = ", ".join(f"'{name}'" for name in involved)
-    return f"Net reconnection: {names} ({_count(total, 'pin')} reconnected)"
+    names = ", ".join(_net_label(name, new_nets, gone_nets) for name in involved)
+    reconnected = _count(total, "pin")
+    return f"Net reconnection: {names} ({reconnected} reconnected)"
 
 
-def generate_flow_section(flows: tuple[NetStructureChange, ...]) -> str:
+def generate_flow_section(
+    flows: tuple[NetStructureChange, ...],
+    new_nets: frozenset = frozenset(),
+    gone_nets: frozenset = frozenset(),
+) -> str:
     """Generate the net-structure section: splits, merges, moves and reconnections.
 
     Rendered before the raw added/removed/changed sections because it carries the
     narrative those sections refer to; every moved pad is listed exactly once, here.
+    `new_nets`/`gone_nets` name the added/removed nets, so a flow endpoint can be
+    annotated '(new)' or '(removed)' in place of a separate section entry.
     """
     if not flows:
         return ""
@@ -176,7 +211,10 @@ def generate_flow_section(flows: tuple[NetStructureChange, ...]) -> str:
     ]
     for structure in flows:
         lines.append(
-            typer.style(f"\t{_flow_summary(structure)}", fg=typer.colors.BRIGHT_CYAN)
+            typer.style(
+                f"\t{_flow_summary(structure, new_nets, gone_nets)}",
+                fg=typer.colors.BRIGHT_CYAN,
+            )
         )
         if structure.impact_tags:
             lines.append(
@@ -227,15 +265,20 @@ def generate_net_section(
     lines = []
     # lines gets appended with the (color) formatted net element name.
     for net in sorted(nets, key=lambda n: n.name):
-        lines.append(typer.style(f"\tNet '{net.name}':", fg=color))
         visible = [
             node for node in net.nodes if (net.name, node.ref, node.pin) not in consumed
         ]
+        hidden = len(net.nodes) - len(visible)
+        if hidden and not visible:
+            # Every pad of this net is already told by the structure narrative,
+            # where its name carries a '(new)'/'(removed)' annotation; a second
+            # entry here would only repeat it. (An empty net still renders.)
+            continue
+        lines.append(typer.style(f"\tNet '{net.name}':", fg=color))
         # The list lines gets appended by each node and either + or - depending on the section type.
         for node in visible:
             prefix = "+ " if section_type == "added" else "- "
             lines.append(f"\t\t{prefix}{_format_node(node)}")
-        hidden = len(net.nodes) - len(visible)
         if hidden:
             direction = "arrived from" if section_type == "added" else "moved to"
             lines.append(
@@ -245,6 +288,9 @@ def generate_net_section(
                     dim=True,
                 )
             )
+
+    if not lines:
+        return ""
 
     # returns header title, body, the list lines and the section separator.
     header = typer.style(f"{section_type.title()} Nets:", fg=color, bold=True)
@@ -368,6 +414,25 @@ def generate_changed_section(
         if not changes:
             continue
 
+        node_changes = changes.get("nodes")
+        filtered_nodes, hidden = (
+            _without_consumed_node_changes(
+                old_net.name, node_changes, consumed_additions, consumed_removals
+            )
+            if node_changes
+            else ({}, 0)
+        )
+        if (
+            hidden
+            and set(changes) == {"nodes"}
+            and not filtered_nodes["added"]
+            and not filtered_nodes["removed"]
+            and not filtered_nodes["changed"]
+        ):
+            # The structure narrative already tells this net's whole story
+            # (its impact tags stay visible in the summary roll-up).
+            continue
+
         lines.append(
             typer.style(
                 f"\tNet '{old_net.name}':",
@@ -390,10 +455,7 @@ def generate_changed_section(
         # if nodes changed, they get formatted added aswell.
         for field_name, change_info in changes.items():
             if field_name == "nodes":
-                filtered, hidden = _without_consumed_node_changes(
-                    old_net.name, change_info, consumed_additions, consumed_removals
-                )
-                node_lines = generate_node_changes(filtered)
+                node_lines = generate_node_changes(filtered_nodes)
                 if node_lines:
                     lines.append(node_lines)
                 if hidden:
@@ -408,6 +470,10 @@ def generate_changed_section(
                 lines.append(
                     f"\t\t* {field_name}: {change_info['old']} → {change_info['new']}"
                 )
+
+    if len(lines) == 1:
+        # Every entry was folded into the structure narrative.
+        return ""
 
     # returns formatted the changed nets.
     return _format_section(lines)
@@ -598,7 +664,11 @@ def generate_output(netlist_diff: NetlistDiff, verbose: bool) -> str:
     )
 
     # appends all changes together (structure, added, removed, changed and renamed nets).
-    flow_section = generate_flow_section(netlist_diff.flows)
+    flow_section = generate_flow_section(
+        netlist_diff.flows,
+        new_nets=frozenset(net.name for net in netlist_diff.added),
+        gone_nets=frozenset(net.name for net in netlist_diff.removed),
+    )
     added_section = generate_net_section(
         netlist_diff.added, "added", consumed=consumed_additions
     )
