@@ -6,9 +6,9 @@
 import json
 
 from hypothesis import given
-from strategies import board_stats_snapshots
 
 from kigit.board_parser import KiCadBoardStats, Measurement, parse_kicad_stats
+from tests.strategies import board_stats_snapshots
 
 
 def _measurement_to_raw(m: Measurement | None):
