@@ -48,3 +48,47 @@ def export_netlist(sch_path: Path) -> str:
         raise RuntimeError(
             f"Got an invalid response when calling kicad-cli:\n Error:\n {e.stderr}"
         )
+
+
+def export_pcb_pos(pcb_path: Path) -> str:
+    """Runs `kicad-cli pcb export pos --format csv --units mm` and returns the CSV as str.
+
+    CSV is the only cleanly parseable position format kicad-cli offers (the alternatives are
+    fixed-width ascii and machine-oriented gerber), so the placement diff parses CSV.
+    """
+
+    # if no board(pcb) file is found it raises an error.
+    if not pcb_path.is_file():
+        raise FileNotFoundError(pcb_path)
+
+    output_path = Path(NETLIST_TEMP_DIR) / "pos.csv"
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+
+    try:
+        subprocess.run(
+            [
+                "kicad-cli",
+                "pcb",
+                "export",
+                "pos",
+                "--format",
+                "csv",
+                "--units",
+                "mm",
+                "--output",
+                output_path,
+                pcb_path.as_posix(),
+            ],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            check=True,
+        ).stdout
+
+        with open(output_path, encoding="utf-8") as file:
+            return file.read()
+
+    except subprocess.CalledProcessError as e:
+        raise RuntimeError(
+            f"Got an invalid response when calling kicad-cli:\n Error:\n {e.stderr}"
+        )

@@ -14,7 +14,7 @@ from kigit.argument_validators import commit_ref_callback
 from kigit.diff import NetlistDiff, SchematicDiff, ProjectDiff
 from kigit.file_ops import cleanup_temp_data, find_project_files
 from kigit.file_processor import process_sch_file
-from kigit.git_operations import commit_exists_in_repo
+from kigit.git_operations import build_diff_header, commit_exists_in_repo
 from kigit.health_checker import verify_dependencies
 from kigit.output_generator import generate_output, generate_project_output
 
@@ -56,8 +56,12 @@ def _mock_happy_path(monkeypatch, output="DIFF-OUTPUT"):
     )
 
     monkeypatch.setattr(
-        cli, generate_project_output.__name__, lambda diff, verbose: output
+        cli,
+        generate_project_output.__name__,
+        lambda diff, verbose, header=None: output,
     )
+    # Keep the CLI tests hermetic: no real git calls for the comparison header.
+    monkeypatch.setattr(cli, build_diff_header.__name__, lambda *a, **k: None)
     monkeypatch.setattr(cli, cleanup_temp_data.__name__, lambda *a, **k: None)
 
 
@@ -116,6 +120,28 @@ def test_diff_passes_both_refs_when_given(monkeypatch):
     )
     runner.invoke(cli.app, ["diff", "-c1", "main", "-c2", "feature"])
     assert refs == ["main", "feature"]
+
+
+def test_diff_passes_comparison_header_to_output(monkeypatch):
+    """The header built from the two refs reaches the output generator."""
+    _mock_happy_path(monkeypatch)
+    sentinel = object()
+    refs, captured = [], {}
+    monkeypatch.setattr(
+        cli,
+        build_diff_header.__name__,
+        lambda c1, c2: refs.extend((c1, c2)) or sentinel,
+    )
+    monkeypatch.setattr(
+        cli,
+        generate_project_output.__name__,
+        lambda diff, verbose, header=None: captured.update(header=header) or "OUT",
+    )
+
+    result = runner.invoke(cli.app, ["diff", "-c1", "main", "-c2", "feature"])
+    assert result.exit_code == 0
+    assert refs == ["main", "feature"]
+    assert captured["header"] is sentinel
 
 
 def test_diff_no_schematic_reports_message(monkeypatch):

@@ -3,14 +3,21 @@
 # Licensed under the MIT License.
 # See the LICENSE file in the project root for full license information.
 
+import csv
+import io
 import xml.etree.ElementTree as ET
 
 from hypothesis import given
 import pytest
 
-from kigit.parser import Netlist, parse_netlist_from_xml, parse_components_from_xml
+from kigit.parser import (
+    Netlist,
+    parse_netlist_from_xml,
+    parse_components_from_xml,
+    parse_placements_from_csv,
+)
 
-from strategies import netlists
+from strategies import netlists, placement_tuples
 
 
 def _to_xml(netlist: Netlist):
@@ -91,3 +98,45 @@ def test_parse_components_extracts_fields_and_drops_noise():
     assert u1.footprint.startswith("Package_SO:MSOP-8")
     names = {n for n, _ in u1.properties}
     assert "Sheetname" not in names and "ki_keywords" not in names
+
+
+def _placements_to_csv(placements) -> str:
+    """Serialise Placements back to KiCad-style position CSV for round-trip testing."""
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    writer.writerow(["Ref", "Val", "Package", "PosX", "PosY", "Rot", "Side"])
+    for p in placements:
+        # str() on a float round-trips exactly through float(), like repr does.
+        writer.writerow(
+            [p.ref, p.val, p.package, str(p.x), str(p.y), str(p.rotation), p.side]
+        )
+    return buf.getvalue()
+
+
+@given(placement_tuples)
+def test_parse_placements_is_inverse_of_serialise(placements):
+    """Tests that parsing a serialised placement set reproduces it exactly."""
+    assert parse_placements_from_csv(_placements_to_csv(placements)) == placements
+
+
+def test_parse_placements_reads_columns_by_name():
+    """Tests that the CSV columns map onto the Placement fields with correct types."""
+    csv_text = open("tests/fixtures/placement_v1.csv").read()
+    placements = parse_placements_from_csv(csv_text)
+    by_ref = {p.ref: p for p in placements}
+    assert by_ref["C1"].val == "100nF"
+    assert by_ref["C1"].rotation == 90.0
+    assert by_ref["U1"].x == 10.0 and by_ref["U1"].y == 20.0
+    assert by_ref["J1"].side == "bottom"
+
+
+def test_parse_placements_skips_blank_rows_and_lowercases_side():
+    """Tests that rows without a Ref are dropped and Side is normalised to lowercase."""
+    csv_text = (
+        "Ref,Val,Package,PosX,PosY,Rot,Side\n"
+        '"R1","10k","R_0603",1.0,2.0,0.0,TOP\n'
+        ",,,,,,\n"  # blank data row -> skipped
+    )
+    placements = parse_placements_from_csv(csv_text)
+    assert len(placements) == 1
+    assert placements[0].side == "top"

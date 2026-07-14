@@ -1,6 +1,6 @@
 # kigit
 
-**KiCad-aware `git diff` and `git status` for your schematics.**
+**A KiCad-aware `git diff` for your schematics and boards.**
 
 ## Acknowledgements
 
@@ -20,11 +20,13 @@ wider KiCad community. This tool is being developed by group 1 of this course.
 projects readable. Raw `git diff` on a `.kicad_sch` file is dominated by formatting,
 re-ordering, and tool-generated metadata, so it tells you *that* a file changed but not
 *what* meaningfully changed. `kigit` cuts through that noise and reports the change in
-electrical terms instead: which nets were added, removed, renamed, or rewired.
+electrical terms instead: which components changed, and which nets were added,
+removed, renamed, or rewired.
 
-> **Status: early preview (0.0.4).** This is an early public release. It focuses on the
-> schematic netlist and intentionally does a small thing well. Interfaces and output may
-> change in future versions. Bug reports and feedback are very welcome.
+> **Status: early preview (0.0.5).** This is an early public release. It focuses on
+> schematic components, the netlist, and board placement, and intentionally does a
+> small set of things well. Interfaces and output may change in future versions. Bug
+> reports and feedback are very welcome.
 
 ---
 
@@ -37,24 +39,46 @@ For the schematic in your repository it:
 
 - locates the schematic via your project (`.kicad_pro`) file,
 - exports the **netlist** for two project states using KiCad's own `kicad-cli`,
-- compares the two netlists semantically, ignoring text-level noise, and
-- prints a structured, color-coded summary of the real changes.
+- compares the two states semantically - components and netlists - ignoring
+  text-level noise, and
+- prints a summary that opens with change counts and one impact line, followed (with
+  `--verbose`) by the details.
 
-It reports nets that were **added**, **removed**, **changed** (nodes/pins added,
-removed, or modified; net-class changes), and **renamed** (a net whose connections are
-unchanged but whose name differs). Each changed net is annotated with semantic tags such
-as `power-net`, `ground-net`, `critical-net`, `high-speed-net`, connectivity level, and
-impact tags like `connectivity-increased`, `node-added`, or `pin-function-changed`.
-Purely cosmetic differences and unconnected (`unconnected-*`) nets are filtered out.
+For **components** it reports parts that were **added**, **removed**, **changed**
+(value, footprint, sourcing fields, documentation, ...), and **renamed**. A pure
+re-annotation - `R42` becoming `R14` with everything else identical - is reported as
+one rename, and is *also* fed into the net comparison, so a renamed part does not
+show up as fake rewiring on every net it touches.
+
+For **nets** it reports nets that were **added**, **removed**, **changed** (pins
+added, removed, or modified; net-class changes), and **renamed** (a net whose
+connections are unchanged but whose name differs). When several pins move between
+nets together, `kigit` additionally recognizes the pattern - a net **split**, **merge**,
+or **move** - and reports it as one event; see
+[Reading the output](#reading-the-output). Each entry is annotated with semantic tags
+such as `power-net`, `ground-net`, `critical-net`, `high-speed-net`, connectivity
+level, and impact tags like `connectivity-increased`, `node-added`, or
+`pin-function-changed`. Purely cosmetic differences and unconnected
+(`unconnected-*`) nets are filtered out.
+
+When the project also has a board file (`.kicad_pcb`), `kigit diff` additionally reports
+**placement** changes by exporting each version's position (pick-and-place) file and
+comparing components by reference designator. It flags parts that were **moved** past a
+small threshold (`component-moved`), **rotated** (`component-rotated`), or **flipped** to
+the other side of the board (`side-changed`) — manual edits that are easy to miss in a
+text diff but matter for assembly and clearance. Sub-threshold jitter from rounding is
+ignored, and `--verbose` shows the exact position, rotation, and side deltas. Projects
+without a board file are unaffected.
 
 ### Not in scope yet
 
-To set expectations for 0.0.4, the following are **not** analyzed yet and are planned for
-later releases:
+To set expectations for 0.0.5, the following are **not** analyzed yet and are planned
+for later releases:
 
-- component **value** changes (e.g. a resistor going from 10k to 4.7k),
-- **PCB layout** (`.kicad_pcb`) changes,
-- further changes
+- full **PCB routing** (`.kicad_pcb`) — copper, traces, and zones (component
+  **placement** — position, rotation, and side — is covered; see above),
+- changes to **project settings** files (`.kicad_pro`, `.kicad_prl`),
+- hierarchical-sheet-aware grouping of changes.
 
 ---
 
@@ -126,13 +150,15 @@ formatting, ordering, and tool-generated metadata.
 | `--c1-ref` | `-c1` | `HEAD` | Git reference (commit, branch, or tag) used as the **first** state for comparison. Validated up front: must resolve in the repository. |
 | `--c2-ref` | `-c2` | *none* | Git reference used as the **second** state. When omitted, the first ref is compared against the **working-directory** schematic. When given, it must resolve in the repository. |
 | `--search-depth` | `-p` | `2` | How many directory levels to descend when locating the schematic file. Must be a non-negative integer. |
-| `--search-directory` | `-d` | `.` | Root directory for the schematic file lookup. Must be a path tracked in the repository. || `--verbose` | `-v` | `false` | Show a detailed, per-net and per-node breakdown instead of a brief count summary. |
+| `--search-directory` | `-d` | `.` | Root directory for the schematic file lookup. Must be a path tracked in the repository. |
+| `--verbose` | `-v` | `false` | Show the detail sections below the summary block, instead of the summary alone. |
 
 Behavior of the default invocation: with no `-c2`, `kigit diff` compares the first
 reference (default `HEAD`) against the current schematic on disk — i.e. "what have I
-changed since my last commit?".
+changed since my last commit?". There is deliberately no separate `kigit status`
+command: plain `kigit diff` *is* that view.
 
-**Input validation (new in 0.0.4).** `kigit diff` checks its arguments before any schematic
+**Input validation.** `kigit diff` checks its arguments before any schematic
 is exported or compared, so mistakes fail fast with a clear message instead of a confusing
 downstream error:
 
@@ -153,37 +179,145 @@ Prints the installed `kigit` version.
 
 ---
 
-## Example output
+## Reading the output
 
-> The examples below are illustrative; actual output is color-coded in your terminal.
+> Output is color-coded in your terminal; the examples in this section show the plain
+> text.
 
-Brief summary (default):
-
-```text
-+ 3 net(s) added
-- 1 net(s) removed
-~ 2 net(s) changed
-~ 1 net(s) renamed
-```
-
-Detailed view (`--verbose`), showing how a changed net is annotated:
+Here is `kigit diff --verbose` for a small, realistic edit: the feedback divider of a
+3.3V regulator was rewired onto its own net, `R42` was renamed to `R14`, `R4` was
+retuned, and a filter capacitor `C7` was added.
 
 ```text
-Changed Nets:
- Net '+5V':
-  * properties: critical-net, power-net, medium-connectivity
-  * impact: connectivity-increased, critical-net-change, node-added
-  Added nodes:
-   + U3 pin 4 (VCC, power_in)
+Comparing 'HEAD~3' (9f31c2a, 2026-07-08) → 'working tree'
+
++ 1 component added   ~ 1 component changed   ~ 1 component renamed
+⇄ 1 net split   + 2 nets added   - 1 net removed
+! impact: critical-net-involved, ground-net-involved, value-change
+
+Added Components:
+ + C7 (100n) [Device:C] Capacitor_SMD:C_0402
+  * properties: passive
+
+Changed Components:
+ R4 (4.7k):
+  * impact: value-change
+  * value: 10k → 4.7k
+
+Renamed Components:
+ R42 -> R14 (32k)
+
+Net Structure Changes:
+ Net split: '+3.3V' (removed) → 'GND' (3 pins, new), 'Net-(U1-ADJ)' (3 pins, new)
+  * impact: critical-net-involved, ground-net-involved
+  '+3.3V' → 'GND':
+   • U1 pin 4 (GND, power_in)
+   • U1 pin 5 (~{SHDN}, input)
+   • U2 pin 1 (GND, power_in)
+  '+3.3V' → 'Net-(U1-ADJ)':
+   • R14 pin 2 (passive)
+   • R4 pin 2 (passive)
+   • U1 pin 2 (ADJ, input)
+
+Added Nets:
+ Net 'Net-(U1-ADJ)':
+  + C7 pin 1 (passive)
+  (3 nodes arrived from other nets — see 'Net Structure Changes')
 ```
 
-When nothing meaningful changed:
+### The first line: what is compared with what
+
+The header names both states of the comparison. The left side is the base (here
+`HEAD~3`, with its commit id and date); the arrow points at what it is compared to
+(here the uncommitted working tree). If you ask for a comparison that runs backwards
+in history — for example `-c1 HEAD -c2 HEAD~5` — `kigit` adds a note that the arrows
+read newer → older, so you don't misread it: `+ added` in such an output means the
+*older* state had it and the newer one does not.
+
+### The summary block
+
+The first block answers, at a glance, how much changed and how much it matters:
+
+- one counter line per area — components, nets, and (when the project has a board
+  file) placement;
+- one `! impact:` line collecting **every** impact tag found anywhere in the diff,
+  ordered most-serious-first: changes involving ground, supply, or otherwise critical
+  nets lead; paperwork like documentation edits comes last.
+
+Without `--verbose`, the header plus this block is the entire output — that is the
+intended "can I commit this?" view. If the impact line worries you, rerun with
+`--verbose`.
+
+### Net structure changes: splits, merges, and moves
+
+When several pins leave one net for another together, that is one editing action —
+splitting a net, merging nets, or moving a group of pins — not a coincidence of
+unrelated additions and removals. `kigit` correlates the movements and reports the
+event as one story under **Net Structure Changes**: which net fed which, and exactly
+which pins went where. In the example, six pins leaving `'+3.3V'` for two
+destinations is one split, not a dozen separate line items scattered across the
+Added and Removed Nets listings.
+
+Reshuffles spanning more than six nets are deliberately not narrated — at that size
+a summary would obscure more than it explains — and the plain added / removed /
+changed listings then report everything unabridged.
+
+### Every change is reported exactly once
+
+The listing sections after the narrative do not repeat what it already told:
+
+- A pin movement told under **Net Structure Changes** is not listed again under
+  Added / Removed / Changed Nets.
+- A net whose entire content the narrative explains is not listed again at all. Its
+  name in the narrative carries the fact instead: `'GND' (3 pins, new)` says
+  everything an Added Nets entry would have said, and `'+3.3V' (removed)` marks the
+  emptied source. That is why the example has no Removed Nets section at all, and
+  why `'GND'` does not appear under Added Nets.
+- A net with anything the narrative does *not* explain stays listed — showing only
+  that part. `'Net-(U1-ADJ)'` keeps its entry because `C7 pin 1` is genuinely new
+  (the capacitor was just added, it came from no other net); the dimmed pointer line
+  below it — "3 nodes arrived from other nets" — accounts for the three pins already
+  told above. (A *node* is netlist vocabulary for one component pin on one net.)
+- The counters in the summary block always count every net, listed or folded:
+  `+ 2 nets added` includes `'GND'`.
+
+So if a section seems to be "missing", nothing was dropped — the whole story of
+those nets is told in the narrative, and repeating it would only make the output
+longer, not clearer.
+
+### Properties and impact tags
+
+Two kinds of annotations appear on entries, answering different questions:
+
+- `* properties:` describes what a net or component **is** — for example
+  `power-net`, `ground-net`, `critical-net`, `high-speed-net`, or its connectivity
+  level. Context, not change.
+- `* impact:` describes what the **change did** or touched. The most common tags:
+
+| Tag | Meaning |
+| --- | --- |
+| `critical-net-involved`, `ground-net-involved`, `power-net-involved` | the change touches a ground or supply net (`GND`, `VCC`, `3V3`, `5V`, ...) |
+| `connectivity-increased` / `connectivity-decreased` | the net gained or lost pins |
+| `node-added` / `node-removed` | specific pins appeared on / disappeared from the net |
+| `pin-function-changed` / `pin-type-changed` | a pin is now reported with a different function or electrical type |
+| `value-change` | a component's value changed (e.g. 10k → 4.7k) |
+| `footprint-change` | a component's footprint changed |
+| `component-moved`, `component-rotated`, `side-changed` | board placement changed |
+| `documentation-change`, `metadata-change` | datasheet, description, or similar paperwork |
+
+The summary block's `! impact:` line is the union of these across the whole diff, so
+scanning one line tells you the most serious thing the change does.
+
+### When nothing meaningful changed
 
 ```text
 No semantically meaningful changes to show.
 
- (Hint: only added, removed, changed and renamed items are shown (i.e. code changes are discarded.)
+ (Hint: only added, removed, changed and renamed items are shown (i.e. code changes are discarded.))
 ```
+
+This is the tool's whole point: KiCad rewriting timestamps, reordering entries, or
+reshuffling a file is *not* a design change, and `kigit` says so explicitly.
 
 ---
 
@@ -197,13 +331,24 @@ search depth) and stops early with a clear message if any are invalid.
 2. **Retrieve** — for each requested Git reference, extract that version of the schematic
    with `git show <ref>:<path>` into a temporary working area.
 3. **Export** — run `kicad-cli sch export netlist --format kicadxml` on each version to
-   produce a netlist in KiCad XML.
-4. **Parse** — read the `<nets>` section into an immutable model of nets and their
-   nodes (component reference, pin, pin function, pin type).
-5. **Diff** — compute added / removed / changed / renamed nets, ignoring net codes and
-   `unconnected-*` nets, and detect renames by matching nets with identical connections.
-6. **Classify & report** — tag each net and change with semantic categories and print a
-   readable summary.
+   produce a netlist in KiCad XML. When the project has a board file, also run
+   `kicad-cli pcb export pos --format csv --units mm` to produce the position
+   (pick-and-place) CSV.
+4. **Parse** — read the `<components>` and `<nets>` sections into an immutable model
+   of components, nets, and their nodes (component reference, pin, pin function, pin
+   type), and parse the position CSV into placements (reference, value, package, X, Y,
+   rotation, side).
+5. **Diff** — compare components first (added / removed / changed, plus renames: the
+   same symbol with only its reference changed, or a deleted-and-recreated but
+   otherwise identical part). The rename map feeds the net comparison, so a renamed
+   part is not read as rewiring. Then compute added / removed / changed / renamed
+   nets, ignoring net codes and `unconnected-*` nets, and correlate pins that moved
+   between nets into splits, merges, and moves. When a board file is present, also
+   diff placements by reference designator, flagging moves past the position
+   threshold, rotations, and side flips.
+6. **Classify & report** — tag nets, components, and changes with semantic
+   categories, roll every impact tag up into the summary line, and print the report
+   described in [Reading the output](#reading-the-output).
 
 ---
 
