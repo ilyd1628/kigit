@@ -39,6 +39,8 @@ app = typer.Typer(
 
     Use [bold bright_green]kigit[/bold bright_green] or [bold bright_green]kigit --help[/bold bright_green] for general help and [bold bright_green]kigit COMMAND --help[/bold bright_green] for help on a specific command.
 
+    Run [bold bright_green]kigit diff[/bold bright_green] inside a KiCad project repository to see what changed since your last commit.
+
     :warning:  [yellow]Important:[/yellow] In order for this tool to work, committing an initial schematics file to the git repository is expected. An untracked schematics file won't work.
     """,
 )
@@ -53,7 +55,7 @@ def init():
 @app.command()
 def version():
     """
-    Gives app version.
+    Prints the installed kigit version.
     """
     version = importlib.metadata.version("kigit")
     print_message(f"kigit version {version}", type="Override")
@@ -62,7 +64,7 @@ def version():
 @app.command()
 def check_health():
     """
-    Checks if all required dependencies to run kigit are present on the system.
+    Checks that all required dependencies to run kigit (Git and kicad-cli) are present on the system.
     """
 
     verify_dependencies(silent=False)
@@ -76,7 +78,7 @@ def diff(
             "--c1-ref",
             "-c1",
             callback=commit_ref_callback,
-            help="Hash of reference commit for comparison.",
+            help="Base state for the comparison: any Git reference (commit hash, branch, or tag).",
         ),
     ] = "HEAD",
     c2_ref: Annotated[
@@ -85,7 +87,7 @@ def diff(
             "--c2-ref",
             "-c2",
             callback=commit_2_ref_callback,
-            help="Hash of reference commit for comparison with the first reference commit.",
+            help="Target state: any Git reference. When omitted, the base is compared against the working tree (your uncommitted changes).",
         ),
     ] = None,
     search_depth: Annotated[
@@ -94,7 +96,7 @@ def diff(
             "--search-depth",
             "-p",
             callback=search_depth_callback,
-            help="Search depth when looking up the schematics file.",
+            help="How many directory levels to descend when locating the project and schematic files.",
         ),
     ] = 2,
     search_directory: Annotated[
@@ -103,21 +105,27 @@ def diff(
             "--search-directory",
             "-d",
             callback=search_directory_callback,
-            help="Root path for schematics file lookup.",
+            help="Root directory for the project and schematic file lookup.",
         ),
     ] = Path("."),
     verbose: Annotated[
         bool,
-        typer.Option("--verbose", "-v", help="Shows a more detailed diffing output."),
+        typer.Option(
+            "--verbose",
+            "-v",
+            help="Show the detail sections below the summary block, instead of the summary alone.",
+        ),
     ] = False,
 ):
     """
     Summarizes differences between two KiCad project states in a structured and understandable way, filtering out noise from formatting, ordering, and tool-generated metadata.
 
-    Reports schematic (component) changes, netlist (connectivity) changes, and - when the project has a board file - [bold]placement[/bold] changes: components that were moved, rotated, or flipped to the other side of the board. Use [bold bright_green]--verbose[/bold bright_green] to see the per-item deltas.
+    Reports schematic (component) changes, netlist (connectivity) changes, and - when the project has a board file - [bold]placement[/bold] changes: components that were moved, rotated, or flipped to the other side of the board.
+
+    By default it prints the comparison header and a summary block: one counter line per area, plus an [bold]! impact:[/bold] line collecting every impact tag found in the diff, most serious first - enough to decide whether a change is commit-ready. With [bold bright_green]--verbose[/bold bright_green] the detail sections follow, including [bold]Net Structure Changes[/bold], which narrates net splits, merges, and pin moves so that every change is reported exactly once.
 
     [deep_sky_blue1]Remarks:[/deep_sky_blue1]
-    When omitting the second reference commit, the comparison will be done between the first reference commit (default: HEAD) and the file in the working directory.
+    When omitting the second reference commit, the comparison will be done between the first reference commit (default: HEAD) and the file in the working directory. There is deliberately no separate status command: plain [bold bright_green]kigit diff[/bold bright_green] is that view.
     """
 
     try:
