@@ -3,28 +3,32 @@
 # Licensed under the MIT License.
 # See the LICENSE file in the project root for full license information.
 
-import typer
 from collections import Counter
 from typing import Optional
-from kigit.parser import Node, Net, Component, Placement
-from kigit.diff import (
-    NetRename,
-    NetlistDiff,
-    NetStructureChange,
-    get_net_changes,
-    NetDiff,
-    SchematicDiff,
-    ComponentDiff,
-    ComponentRename,
-    PlacementDiff,
-    PlacementChange,
-    ProjectDiff,
-)
+
+import typer
+
+from kigit.board_parser import Measurement
+from kigit.board_stats_diff import BoardStatsDiff, StatDelta
 from kigit.constants import STATUS_MESSAGES
 from kigit.git_operations import DiffHeader, RefInfo
+from kigit.project_diff import ProjectDiff
+from kigit.schematics_diff import (
+    ComponentDiff,
+    ComponentRename,
+    NetDiff,
+    NetlistDiff,
+    NetRename,
+    NetStructureChange,
+    PlacementChange,
+    PlacementDiff,
+    SchematicDiff,
+    get_net_changes,
+)
+from kigit.schematics_parser import Component, Net, Node, Placement
 from kigit.semantic_categorization import (
-    classify_net_properties,
     classify_component_properties,
+    classify_net_properties,
     placement_distance_mm,
 )
 
@@ -904,6 +908,59 @@ def _generate_brief_placement_output(placement_diff: PlacementDiff) -> str:
     )
 
 
+def _format_stat_value(value: object) -> str:
+    """Format a single board-stat value (Measurement, int, bool, ...) for display."""
+    return str(value)
+
+
+def _format_signed_number(value: float | int) -> str:
+    """Format a numeric delta with an explicit sign, e.g. '+3' or '-20.5'."""
+    return f"{value:+g}" if isinstance(value, float) else f"{value:+d}"
+
+
+def _is_numeric(value: object) -> bool:
+    """True for int/float, excluding bool (a subclass of int with different semantics)."""
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def _format_stat_delta(delta: StatDelta) -> str:
+    """Format one board-stat line: 'label: old → new (±delta)' when it changed."""
+    old_str = _format_stat_value(delta.old)
+    new_str = _format_stat_value(delta.new)
+
+    if isinstance(delta.old, Measurement) and isinstance(delta.new, Measurement):
+        change = delta.new.value - delta.old.value
+        unit_suffix = f" {delta.new.unit}" if delta.new.unit else ""
+    elif (
+        isinstance(delta.new, (int, float))
+        and not isinstance(delta.new, bool)
+        and isinstance(delta.old, (int, float))
+        and not isinstance(delta.old, bool)
+    ):
+        change = delta.new - delta.old
+        unit_suffix = ""
+    else:
+        return f"{delta.label}: {old_str} → {new_str}"
+
+    return f"{delta.label}: {old_str} → {new_str} ({_format_signed_number(change)}{unit_suffix})"
+
+
+def _generate_board_stat_line(delta: StatDelta) -> str:
+    """Format a single changed board-stat line, colored yellow."""
+    return typer.style(f"\t~ {_format_stat_delta(delta)}", fg=typer.colors.YELLOW)
+
+
+def generate_board_stats_output(board_stats: BoardStatsDiff) -> str:
+    """Board-level summary diff (component count, board area, copper area, drill count, ...)."""
+    changed = [d for d in board_stats.stats if d.changed]
+    if not changed:
+        return STATUS_MESSAGES["NO_CHANGES_TO_SHOW_MESSAGE"]
+
+    lines = [typer.style("Board:", fg=typer.colors.CYAN, bold=True)]
+    lines.extend(_generate_board_stat_line(d) for d in changed)
+    return "\n".join(lines)
+
+
 def _netlist_has_changes(d: NetlistDiff) -> bool:
     return bool(d.added or d.removed or d.changed or d.renamed or d.flows)
 
@@ -914,6 +971,29 @@ def _schematic_has_changes(d: SchematicDiff) -> bool:
 
 def _placement_has_changes(d: PlacementDiff) -> bool:
     return bool(d.added or d.removed or d.changed)
+
+
+def _board_stats_has_changes(d: BoardStatsDiff) -> bool:
+    return d.has_changes
+
+
+def _generate_brief_board_stats_output(board_stats: BoardStatsDiff) -> str:
+    """One grouped counter line for board-level stats."""
+    changed = [d for d in board_stats.stats if d.changed]
+    counters = []
+    if changed:
+        counters.append(
+            typer.style(
+                f"~ {_count(len(changed), 'board stat')} changed",
+                fg=typer.colors.YELLOW,
+                bold=True,
+            )
+        )
+    return (
+        _counter_line(counters)
+        if counters
+        else STATUS_MESSAGES["NO_CHANGES_TO_SHOW_MESSAGE"]
+    )
 
 
 def _collect_impact_tags(project_diff: ProjectDiff) -> tuple[str, ...]:
@@ -952,6 +1032,8 @@ def generate_summary_block(project_diff: ProjectDiff) -> str:
         lines.append(_generate_brief_output(project_diff.netlist))
     if _placement_has_changes(project_diff.placement):
         lines.append(_generate_brief_placement_output(project_diff.placement))
+    if _board_stats_has_changes(project_diff.board_stats):
+        lines.append(_generate_brief_board_stats_output(project_diff.board_stats))
 
     impact_tags = _collect_impact_tags(project_diff)
     if impact_tags:
@@ -968,7 +1050,7 @@ def generate_summary_block(project_diff: ProjectDiff) -> str:
 def generate_project_output(
     project_diff: ProjectDiff, verbose: bool, header: Optional[DiffHeader] = None
 ) -> str:
-    """Render the combined component + netlist + placement diff for `kigit diff`.
+    """Render the combined component + netlist + placement + board-summary diff for `kigit diff`.
 
     Both modes open with the same summary block (grouped counters and the
     impact roll-up); verbose mode follows it with the detail sections.
@@ -976,13 +1058,14 @@ def generate_project_output(
     comp_changes = _schematic_has_changes(project_diff.schematic)
     net_changes = _netlist_has_changes(project_diff.netlist)
     placement_changes = _placement_has_changes(project_diff.placement)
+    board_changes = _board_stats_has_changes(project_diff.board_stats)
 
     parts = []
     header_text = generate_header(header, verbose)
     if header_text:
         parts.append(header_text)
 
-    if not comp_changes and not net_changes and not placement_changes:
+    if not comp_changes and not net_changes and not placement_changes and not board_changes:
         parts.append(STATUS_MESSAGES["NO_CHANGES_TO_SHOW_MESSAGE"])
         return "\n\n".join(part.rstrip("\n") for part in parts)
 
@@ -993,8 +1076,10 @@ def generate_project_output(
             parts.append(generate_schematic_output(project_diff.schematic, verbose))
         if net_changes:
             parts.append(generate_output(project_diff.netlist, verbose))
-        if placement_changes:  # physical placement last: "did anything move on the board?"
+        if placement_changes:  # physical placement next: "did anything move on the board?"
             parts.append(generate_placement_output(project_diff.placement, verbose))
+        if board_changes:  # board-level summary last: aggregate numbers, not specific parts
+            parts.append(generate_board_stats_output(project_diff.board_stats))
 
     # Exactly one blank line between blocks.
     return "\n\n".join(part.rstrip("\n") for part in parts)

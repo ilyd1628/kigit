@@ -14,6 +14,7 @@ from kigit.constants import (
     PCB_FILE_EXTENSION,
     PROJECT_FILE_EXTENSION,
     SCHEMATICS_FILE_EXTENSION,
+    STATS_TEMP_DIR,
     SUBDIR_FOR_DIFFS,
 )
 from kigit.git_operations import remove_worktree
@@ -91,12 +92,13 @@ def should_ignore_path(path: Path) -> bool:
     return False
 
 
-def cleanup_temp_data(ref_1: str, ref_2: str | None):
+def cleanup_temp_data(ref_1: str | None, ref_2: str | None):
     """Deletes temporary data."""
     if Path.exists(Path(SUBDIR_FOR_DIFFS)):
-        p1 = Path(".") / SUBDIR_FOR_DIFFS / ref_1
-        if Path.exists(p1):
-            remove_worktree(Path("."), p1)
+        if ref_1:
+            p1 = Path(".") / SUBDIR_FOR_DIFFS / ref_1
+            if Path.exists(p1):
+                remove_worktree(Path("."), p1)
 
         if ref_2:
             p2 = Path(".") / SUBDIR_FOR_DIFFS / ref_2
@@ -107,3 +109,6 @@ def cleanup_temp_data(ref_1: str, ref_2: str | None):
 
     if Path.exists(Path(NETLIST_TEMP_DIR)):
         rmtree(NETLIST_TEMP_DIR, ignore_errors=True)
+
+    if Path.exists(Path(STATS_TEMP_DIR)):
+        rmtree(STATS_TEMP_DIR, ignore_errors=True)

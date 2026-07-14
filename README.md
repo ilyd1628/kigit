@@ -70,13 +70,21 @@ text diff but matter for assembly and clearance. Sub-threshold jitter from round
 ignored, and `--verbose` shows the exact position, rotation, and side deltas. Projects
 without a board file are unaffected.
 
+When the project also has a PCB (`.kicad_pcb`), `kigit diff` additionally exports a
+**board-level statistics summary** for both states via `kicad-cli` and reports the
+numeric deltas: component count, board area, front/back copper area, and drill hole
+count. Only fields that actually changed are shown (zero-difference fields are
+suppressed), and a field that's missing from one of the two exports is treated as
+unchanged rather than reported as a spurious change.
+
 ### Not in scope yet
 
 To set expectations for 0.0.5, the following are **not** analyzed yet and are planned
 for later releases:
 
 - full **PCB routing** (`.kicad_pcb`) — copper, traces, and zones (component
-  **placement** — position, rotation, and side — is covered; see above),
+  **placement** — position, rotation, and side — is covered, and a board-level
+  **statistics summary** is available; see above),
 - changes to **project settings** files (`.kicad_pro`, `.kicad_prl`),
 - hierarchical-sheet-aware grouping of changes.
 
@@ -308,6 +316,16 @@ Two kinds of annotations appear on entries, answering different questions:
 The summary block's `! impact:` line is the union of these across the whole diff, so
 scanning one line tells you the most serious thing the change does.
 
+### Board-level summary
+
+Shown when the project has a `.kicad_pcb`, listing only the fields that changed:
+
+```text
+Board:
+ ~ components: 42 → 45 (+3)
+ ~ board area: 1200.0 mm² → 1180.0 mm² (-20 mm²)
+```
+
 ### When nothing meaningful changed
 
 ```text
@@ -326,18 +344,21 @@ reshuffling a file is *not* a design change, and `kigit` says so explicitly.
 Before the steps below, `kigit diff` validates its arguments (commit refs, search path,
 search depth) and stops early with a clear message if any are invalid.
 
-1. **Locate** — find the project's `.kicad_pro` and the matching `.kicad_sch` within the
-   configured search directory and depth.
-2. **Retrieve** — for each requested Git reference, extract that version of the schematic
-   with `git show <ref>:<path>` into a temporary working area.
-3. **Export** — run `kicad-cli sch export netlist --format kicadxml` on each version to
-   produce a netlist in KiCad XML. When the project has a board file, also run
+1. **Locate** — find the project's `.kicad_pro` and the matching `.kicad_sch` (and
+   `.kicad_pcb`, if present) within the configured search directory and depth.
+2. **Retrieve** — for each requested Git reference, extract that version of the project
+   with `git show <ref>:<path>` (schematic) or a detached worktree (PCB) into a
+   temporary working area.
+3. **Export** — run `kicad-cli sch export netlist --format kicadxml` on each schematic
+   version to produce a netlist in KiCad XML. When the project has a board file, also run
    `kicad-cli pcb export pos --format csv --units mm` to produce the position
-   (pick-and-place) CSV.
+   (pick-and-place) CSV, and `kicad-cli pcb export stats --format json` to produce the
+   board-level statistics summary.
 4. **Parse** — read the `<components>` and `<nets>` sections into an immutable model
    of components, nets, and their nodes (component reference, pin, pin function, pin
-   type), and parse the position CSV into placements (reference, value, package, X, Y,
-   rotation, side).
+   type); parse the position CSV into placements (reference, value, package, X, Y,
+   rotation, side); and parse the board stats JSON into a matching model of
+   board/pad/via/component counts and measurements.
 5. **Diff** — compare components first (added / removed / changed, plus renames: the
    same symbol with only its reference changed, or a deleted-and-recreated but
    otherwise identical part). The rename map feeds the net comparison, so a renamed
@@ -345,10 +366,12 @@ search depth) and stops early with a clear message if any are invalid.
    nets, ignoring net codes and `unconnected-*` nets, and correlate pins that moved
    between nets into splits, merges, and moves. When a board file is present, also
    diff placements by reference designator, flagging moves past the position
-   threshold, rotations, and side flips.
+   threshold, rotations, and side flips, and compute numeric deltas for the
+   board-level summary fields.
 6. **Classify & report** — tag nets, components, and changes with semantic
    categories, roll every impact tag up into the summary line, and print the report
-   described in [Reading the output](#reading-the-output).
+   described in [Reading the output](#reading-the-output), including the board-level
+   summary when applicable.
 
 ---
 
@@ -356,11 +379,11 @@ search depth) and stops early with a clear message if any are invalid.
 
 - Diagnostic logs are written to a `kigit-log/` directory in the current working
   directory. If a run fails unexpectedly, this is the first place to look.
-- Temporary working data (`.kigit_temp/`, `.kigit_netlist_temp/`) is created during a run
-  and cleaned up automatically afterwards.
+- Temporary working data (`.kigit_temp/`, `.kigit_netlist_temp/`, `.kigit_stats_temp/`)
+  is created during a run and cleaned up automatically afterwards.
 
-You may wish to add `kigit-log/`, `.kigit_temp/`, and `.kigit_netlist_temp/` to your
-`.gitignore`.
+You may wish to add `kigit-log/`, `.kigit_temp/`, `.kigit_netlist_temp/`, and
+`.kigit_stats_temp/` to your `.gitignore`.
 
 ---
 

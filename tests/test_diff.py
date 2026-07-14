@@ -7,26 +7,15 @@
 Right now there are no good fixtures available, so for testing invariants are used and also mutation properties.
 """
 
-from hypothesis import assume, given
 from dataclasses import replace
 
-from kigit.diff import (
-    NodeFlow,
-    compare_node_lists,
-    correlate_node_flows,
-    diff_netlists,
-    get_net_changes,
-    diff_components,
-    diff_placements,
-    group_flows,
-)
-from kigit.parser import Net, Netlist, Component, Node, Placement
+from hypothesis import assume, given
+
 from kigit.constants import (
     MAX_CLUSTER_NETS_FOR_NARRATIVE,
     POSITION_DELTA_MM,
     ROTATION_DELTA_DEG,
 )
-
 from strategies import (
     changed_names,
     net_names,
@@ -35,6 +24,18 @@ from strategies import (
     nodes,
     single_nets,
 )
+
+from kigit.schematics_diff import (
+    NodeFlow,
+    compare_node_lists,
+    correlate_node_flows,
+    diff_components,
+    diff_netlists,
+    diff_placements,
+    get_net_changes,
+    group_flows,
+)
+from kigit.schematics_parser import Component, Net, Netlist, Node, Placement
 
 
 def _c(uuid: str, **over) -> Component:

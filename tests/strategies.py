@@ -10,7 +10,17 @@ Small value sets are used on purpose to reduce complexity when reviewing errors
 
 import hypothesis.strategies as st
 
-from kigit.parser import Node, Net, Netlist, Component, Placement
+from kigit.board_parser import (
+    Board,
+    ComponentCount,
+    Components,
+    KiCadBoardStats,
+    Measurement,
+    Metadata,
+    Pads,
+    Vias,
+)
+from kigit.schematics_parser import Node, Net, Netlist, Component, Placement
 
 REFS = st.sampled_from(["R1", "R2", "C1", "U1", "U2", "J1"])
 PINS = st.sampled_from(["1", "2", "3", "4"])
@@ -95,6 +105,105 @@ def netlists(draw, with_unconnected=False):
     )
     return Netlist(nets=nets)
 
+
+# --- board (pcb) stats strategies -----------------------------------------
+# `extra` is always {} here: unknown-field capture is covered separately by a
+# dedicated example-based test, not by the round-trip property.
+
+_measurement_values = st.floats(
+    min_value=0, max_value=10_000, allow_nan=False, allow_infinity=False
+).map(lambda v: round(v, 3))
+MEASUREMENT_UNITS = st.sampled_from(["mm", "mm2", ""])
+
+measurements = st.builds(Measurement, value=_measurement_values, unit=MEASUREMENT_UNITS)
+optional_measurements = st.one_of(st.none(), measurements)
+optional_bool = st.one_of(st.none(), st.booleans())
+optional_count = st.one_of(st.none(), st.integers(min_value=0, max_value=10_000))
+
+component_counts = st.builds(
+    ComponentCount,
+    front=optional_count,
+    back=optional_count,
+    total=optional_count,
+    extra=st.just({}),
+)
+
+boards = st.builds(
+    Board,
+    has_outline=optional_bool,
+    width=optional_measurements,
+    height=optional_measurements,
+    area=optional_measurements,
+    front_component_density=optional_measurements,
+    back_component_density=optional_measurements,
+    front_copper_area=optional_measurements,
+    back_copper_area=optional_measurements,
+    min_track_clearance=optional_measurements,
+    min_track_width=optional_measurements,
+    min_drill_diameter=optional_measurements,
+    board_thickness=optional_measurements,
+    front_footprint_area=optional_measurements,
+    back_footprint_area=optional_measurements,
+    front_footprint_density=optional_measurements,
+    back_footprint_density=optional_measurements,
+    extra=st.just({}),
+)
+
+pads = st.builds(
+    Pads,
+    through_hole=optional_count,
+    smd=optional_count,
+    connector=optional_count,
+    npth=optional_count,
+    castellated=optional_count,
+    press_fit=optional_count,
+    extra=st.just({}),
+)
+
+vias = st.builds(
+    Vias,
+    through=optional_count,
+    blind=optional_count,
+    buried=optional_count,
+    micro=optional_count,
+    extra=st.just({}),
+)
+
+components_stats = st.builds(
+    Components,
+    tht=component_counts,
+    smd=component_counts,
+    unspecified=component_counts,
+    total=component_counts,
+    extra=st.just({}),
+)
+
+metadata_stats = st.builds(
+    Metadata,
+    date=st.one_of(st.none(), st.just("2026-01-01 00:00:00")),
+    generator=st.one_of(st.none(), st.just("pcbnew")),
+    project=st.one_of(st.none(), st.just("my_project")),
+    board_name=st.one_of(st.none(), st.just("my_project.kicad_pcb")),
+    extra=st.just({}),
+)
+
+drill_hole_entries = st.fixed_dictionaries(
+    {
+        "x": st.floats(min_value=-100, max_value=100, allow_nan=False, allow_infinity=False),
+        "y": st.floats(min_value=-100, max_value=100, allow_nan=False, allow_infinity=False),
+    }
+)
+
+board_stats_snapshots = st.builds(
+    KiCadBoardStats,
+    metadata=metadata_stats,
+    board=boards,
+    pads=pads,
+    vias=vias,
+    components=components_stats,
+    drill_holes=st.lists(drill_hole_entries, max_size=4),
+    extra=st.just({}),
+)
 
 PLACEMENT_REFS = st.sampled_from(["U1", "R1", "C1", "J1", "Q1", "L1"])
 PLACEMENT_VALS = st.sampled_from(["10k", "100nF", "LT1762", "Conn_01x02", ""])

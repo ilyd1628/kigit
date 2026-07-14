@@ -3,6 +3,7 @@ dist/
 .vscode/
 __pycache__
 .kigit_netlist_temp
+.kigit_stats_temp
 .kigit_temp
 *.lck
 kigit-log/

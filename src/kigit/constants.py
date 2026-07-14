@@ -8,6 +8,7 @@ PROJECT_FILE_EXTENSION = ".kicad_pro"
 PCB_FILE_EXTENSION = ".kicad_pcb"
 IGNORED_LOOKUP_PATHS = [".git", ".history", "kigit-log"]
 NETLIST_TEMP_DIR = ".kigit_netlist_temp"
+STATS_TEMP_DIR = ".kigit_stats_temp"
 SUBDIR_FOR_DIFFS = ".kigit_temp"
 REF_SCH_FILENAME = "schematic.kicad_sch"
 POSITION_DELTA_MM = 0.01

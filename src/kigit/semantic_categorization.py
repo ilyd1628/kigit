@@ -5,7 +5,7 @@
 
 import math
 
-from kigit.parser import Net, Component, Placement
+from kigit.schematics_parser import Net, Component, Placement
 
 CRITICAL_NET_NAMES = {"GND", "VCC", "+3V3", "+5V", "+24V", "VIN"}
 POWER_NAME_FRAGMENTS = ("VCC", "3V3", "5V", "24V", "VIN")

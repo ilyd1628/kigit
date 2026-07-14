@@ -6,27 +6,31 @@
 import re
 
 from hypothesis import given
+from strategies import component_tuples, netlists
 
-from kigit.diff import (
-    NetDiff,
-    NetlistDiff,
-    NetRename,
-    ProjectDiff,
-    diff_netlists,
-    diff_components,
-)
+from kigit.board_parser import Measurement
+from kigit.board_stats_diff import BoardStatsDiff, StatDelta
+from kigit.constants import STATUS_MESSAGES
 from kigit.output_generator import (
     _count,
     _format_node,
+    generate_board_stats_output,
     generate_changed_section,
     generate_net_section,
     generate_output,
     generate_project_output,
     generate_schematic_output,
 )
-from kigit.parser import Net
-from kigit.constants import STATUS_MESSAGES
-from kigit.parser import Node
+from kigit.project_diff import ProjectDiff
+from kigit.schematics_diff import (
+    NetDiff,
+    NetlistDiff,
+    NetRename,
+    SchematicDiff,
+    diff_components,
+    diff_netlists,
+)
+from kigit.schematics_parser import Net, Node
 
 from strategies import netlists, component_tuples, nodes
 
@@ -254,15 +258,112 @@ def test_generate_project_output_is_total(old_nets, new_nets, old_comps, new_com
     project = ProjectDiff(
         netlist=diff_netlists(old_nets, new_nets),
         schematic=diff_components(old_comps, new_comps),
+        board_stats=EMPTY_BOARD_STATS_DIFF,
     )
     assert isinstance(generate_project_output(project, verbose=False), str)
     assert isinstance(generate_project_output(project, verbose=True), str)
 
 
+EMPTY_SCHEMATIC_DIFF = SchematicDiff(added=(), removed=(), changed=())
+EMPTY_BOARD_STATS_DIFF = BoardStatsDiff(stats=())
+
+
+def test_generate_board_stats_output_identical_boards_shows_no_changes():
+    """Given identical boards, the message matches the shared 'no changes' message."""
+    diff = BoardStatsDiff(stats=(StatDelta(label="components", old=42, new=42),))
+    assert (
+        generate_board_stats_output(diff)
+        == STATUS_MESSAGES["NO_CHANGES_TO_SHOW_MESSAGE"]
+    )
+
+
+def test_generate_board_stats_output_suppresses_unchanged_fields():
+    diff = BoardStatsDiff(
+        stats=(
+            StatDelta(label="components", old=42, new=45),
+            StatDelta(label="drill holes", old=10, new=10),
+        )
+    )
+    out = _strip_ansi(generate_board_stats_output(diff))
+    assert "components: 42 → 45 (+3)" in out
+    assert "drill holes" not in out
+
+
+def test_generate_board_stats_output_formats_measurement_deltas():
+    """A Measurement delta shows old, new and the numeric change with its unit."""
+    diff = BoardStatsDiff(
+        stats=(
+            StatDelta(
+                label="board area",
+                old=Measurement(value=1200.0, unit="mm2"),
+                new=Measurement(value=1180.0, unit="mm2"),
+            ),
+        )
+    )
+    out = _strip_ansi(generate_board_stats_output(diff))
+    assert "board area: 1200.0 mm2 → 1180.0 mm2 (-20 mm2)" in out
+
+
+def test_generate_project_output_includes_board_section_when_changed():
+    """The verbose combined project output surfaces board-level changes as their own section."""
+    project = ProjectDiff(
+        netlist=EMPTY_DIFF,
+        schematic=EMPTY_SCHEMATIC_DIFF,
+        board_stats=BoardStatsDiff(
+            stats=(StatDelta(label="components", old=42, new=45),)
+        ),
+    )
+    out = _strip_ansi(generate_project_output(project, verbose=True))
+    assert "Board:" in out
+    assert "components: 42 → 45 (+3)" in out
+
+
+def test_generate_project_output_brief_counts_board_stat_changes():
+    """Brief mode (verbose=False) shows just the grouped counter, like the other domains."""
+    project = ProjectDiff(
+        netlist=EMPTY_DIFF,
+        schematic=EMPTY_SCHEMATIC_DIFF,
+        board_stats=BoardStatsDiff(
+            stats=(StatDelta(label="components", old=42, new=45),)
+        ),
+    )
+    out = _strip_ansi(generate_project_output(project, verbose=False))
+    assert "~ 1 board stat changed" in out
+    assert "Board:" not in out
+
+
+def test_generate_project_output_no_changes_when_board_also_unchanged():
+    """If nothing changed anywhere - including the board - the shared message is shown."""
+    project = ProjectDiff(
+        netlist=EMPTY_DIFF,
+        schematic=EMPTY_SCHEMATIC_DIFF,
+        board_stats=BoardStatsDiff(
+            stats=(StatDelta(label="components", old=42, new=42),)
+        ),
+    )
+    assert (
+        generate_project_output(project, verbose=False)
+        == STATUS_MESSAGES["NO_CHANGES_TO_SHOW_MESSAGE"]
+    )
+
+
+def test_generate_project_output_missing_board_stats_is_handled_gracefully():
+    """Projects without a PCB file (board_stats=None) never crash the combined output."""
+    project = ProjectDiff(
+        netlist=EMPTY_DIFF,
+        schematic=EMPTY_SCHEMATIC_DIFF,
+        board_stats=EMPTY_BOARD_STATS_DIFF,
+    )
+    assert (
+        generate_project_output(project, verbose=False)
+        == STATUS_MESSAGES["NO_CHANGES_TO_SHOW_MESSAGE"]
+    )
+
+
 # --- placement rendering ------------------------------------------------------
 
-from kigit.diff import PlacementChange, PlacementDiff, SchematicDiff, diff_placements
-from kigit.parser import Placement
+from kigit.schematics_diff import PlacementChange, PlacementDiff, diff_placements
+from kigit.schematics_parser import Placement
 from kigit.output_generator import generate_placement_output, generate_project_output
 from kigit.constants import POSITION_DELTA_MM, ROTATION_DELTA_DEG
 
@@ -403,9 +504,9 @@ def test_project_output_without_header_is_unchanged():
 
 # --- net structure changes (flows) ---------------------------------------------
 
-from kigit.diff import NetStructureChange, NodeFlow
+from kigit.schematics_diff import NetStructureChange, NodeFlow
 from kigit.output_generator import generate_flow_section
-from kigit.parser import Netlist
+from kigit.schematics_parser import Netlist
 
 
 def _flow_node(ref, pin, pin_function=None, pintype="passive"):
@@ -544,7 +645,7 @@ def test_generate_flow_section_empty_is_blank():
 # --- summary block and impact roll-up -------------------------------------------
 
 from kigit.output_generator import _collect_impact_tags, generate_summary_block
-from kigit.parser import Component
+from kigit.schematics_parser import Component
 
 
 def _summary_component(ref, uuid, value):

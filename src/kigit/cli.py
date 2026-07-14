@@ -19,7 +19,7 @@ from kigit.argument_validators import (
 )
 from kigit.constants import LOG_DIR, STATUS_MESSAGES
 from kigit.file_ops import cleanup_temp_data, find_project_files
-from kigit.file_processor import process_sch_file
+from kigit.file_processor import process_project
 from kigit.git_operations import build_diff_header
 from kigit.health_checker import verify_dependencies
 from kigit.logger import configure_logger, get_logger
@@ -118,7 +118,7 @@ def diff(
     ] = False,
 ):
     """
-    Summarizes differences between two KiCad project states in a structured and understandable way, filtering out noise from formatting, ordering, and tool-generated metadata.
+    Summarizes differences between two KiCad project states in a structured and understandable way, filtering out noise from formatting, ordering, and tool-generated metadata. When the project has a PCB (.kicad_pcb) present in both states, a board-level summary (component count, board area, copper area, drill count) is included.
 
     Reports schematic (component) changes, netlist (connectivity) changes, and - when the project has a board file - [bold]placement[/bold] changes: components that were moved, rotated, or flipped to the other side of the board.
 
@@ -157,13 +157,12 @@ def diff(
             )
             raise typer.Exit(code=1)
 
-        # netlist_diff = process_sch_file(
-        #     c1_ref, c2_ref, schematics_file_path, search_depth
-        # )
-        #
-        project_diff = process_sch_file(
-            c1_ref, c2_ref, schematics_file_path, search_depth
+        board_file_path = project_files.get("PCB")
+
+        project_diff = process_project(
+            c1_ref, c2_ref, schematics_file_path, board_file_path, search_depth
         )
+
         header = build_diff_header(c1_ref, c2_ref)
         print_message(
             generate_project_output(project_diff, verbose, header=header),
