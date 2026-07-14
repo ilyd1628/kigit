@@ -32,6 +32,10 @@ class BoardStatsDiff:
         return any(s.changed for s in self.stats)
 
 
+# Shared immutable default so a ProjectDiff built without a board (no PCB) still has a well-formed, empty board-stats section.
+_EMPTY_BOARD_STATS_DIFF = BoardStatsDiff(stats=())
+
+
 def _board_summary_fields(
     stats: KiCadBoardStats,
 ) -> dict[str, Measurement | int | None]:

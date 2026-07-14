@@ -16,6 +16,7 @@ from kigit.semantic_categorization import (
     _is_power_net,
     classify_change_impact,
     classify_component_change_impact,
+    classify_net_flow_impact,
     classify_net_properties,
 )
 
@@ -426,3 +427,76 @@ def test_impact_tags_accumulate_dedupe_and_sort():
 
 def test_no_changes_yields_no_tags():
     assert classify_component_change_impact(()) == []
+
+
+# --- placement classification -------------------------------------------------
+
+from dataclasses import replace
+
+from kigit.schematics_parser import Placement
+from kigit.semantic_categorization import (
+    classify_placement_change_impact,
+    placement_distance_mm,
+    rotation_delta_deg,
+)
+from kigit.constants import POSITION_DELTA_MM, ROTATION_DELTA_DEG
+
+
+def _place(**over) -> Placement:
+    base = Placement(ref="U1", val="x", package="p", x=0.0, y=0.0, rotation=0.0, side="top")
+    return replace(base, **over)
+
+
+def test_placement_distance_is_euclidean():
+    """Distance combines the X and Y shift (3-4-5 triangle => 5)."""
+    assert placement_distance_mm(_place(), _place(x=3.0, y=4.0)) == 5.0
+
+
+def test_rotation_delta_wraps_around_360():
+    """359 deg -> 1 deg is a 2 degree change, not 358."""
+    assert rotation_delta_deg(359.0, 1.0) == pytest.approx(2.0)
+    assert rotation_delta_deg(0.0, 360.0) == pytest.approx(0.0)
+
+
+def test_classify_placement_moved_only_beyond_threshold():
+    """Just above threshold is moved; just below is silent."""
+    assert classify_placement_change_impact(
+        _place(), _place(x=POSITION_DELTA_MM * 2), POSITION_DELTA_MM, ROTATION_DELTA_DEG
+    ) == ["component-moved"]
+    assert classify_placement_change_impact(
+        _place(), _place(x=POSITION_DELTA_MM / 2), POSITION_DELTA_MM, ROTATION_DELTA_DEG
+    ) == []
+
+
+def test_classify_placement_tags_are_sorted_and_deduped():
+    """Multiple simultaneous changes yield a sorted, unique tag list."""
+    tags = classify_placement_change_impact(
+        _place(x=0.0, rotation=0.0, side="top"),
+        _place(x=5.0, rotation=90.0, side="bottom"),
+        POSITION_DELTA_MM,
+        ROTATION_DELTA_DEG,
+    )
+    assert tags == ["component-moved", "component-rotated", "side-changed"]
+
+
+# --- classify_net_flow_impact ---------------------------------------------------
+
+
+def test_flow_into_gnd_is_critical_and_ground():
+    tags = classify_net_flow_impact(("+3.3V",), ("GND", "Net-(U1-ADJ)"))
+    assert tags == ["critical-net-involved", "ground-net-involved"]
+
+
+def test_flow_touching_vcc_is_critical_and_power():
+    tags = classify_net_flow_impact(("VCC",), ("SIG_A",))
+    assert tags == ["critical-net-involved", "power-net-involved"]
+
+
+def test_flow_touching_analog_ground_is_ground_only():
+    """AGND is not in the critical list nor a power fragment, but it is ground."""
+    tags = classify_net_flow_impact(("AGND",), ("SIG_A",))
+    assert tags == ["ground-net-involved"]
+
+
+def test_flow_between_neutral_nets_has_no_tags():
+    assert classify_net_flow_impact(("SIG_A",), ("SIG_B", "SIG_C")) == []

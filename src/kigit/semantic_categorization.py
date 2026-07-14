@@ -3,7 +3,9 @@
 # Licensed under the MIT License.
 # See the LICENSE file in the project root for full license information.
 
-from kigit.schematics_parser import Net, Component
+import math
+
+from kigit.schematics_parser import Net, Component, Placement
 
 CRITICAL_NET_NAMES = {"GND", "VCC", "+3V3", "+5V", "+24V", "VIN"}
 POWER_NAME_FRAGMENTS = ("VCC", "3V3", "5V", "24V", "VIN")
@@ -138,6 +140,27 @@ def classify_change_impact(old: Net, new: Net, net_changes: dict | None) -> list
     return sorted(set(tags))
 
 
+def classify_net_flow_impact(
+    source_nets: tuple[str, ...], target_nets: tuple[str, ...]
+) -> list[str]:
+    """Describe the severity of a structural reconnection between nets.
+
+    Pads leaving or joining a power/ground/critical rail is significant: a split that
+    peels pins off +5V, or a merge into GND, must not read as a neutral shuffle.
+    """
+    tags: list[str] = []
+    involved = [name.upper() for name in (*source_nets, *target_nets)]
+
+    if any(_is_critical_net(name) for name in involved):
+        tags.append("critical-net-involved")
+    if any(_is_power_net(name) for name in involved):
+        tags.append("power-net-involved")
+    if any("GND" in name for name in involved):
+        tags.append("ground-net-involved")
+
+    return sorted(set(tags))
+
+
 def classify_component_properties(component: Component) -> list[str]:
     """Describe the *nature* of a component (passive, connector, active, DNP, multi-unit)."""
     tags: list[str] = []
@@ -183,4 +206,36 @@ def classify_component_change_impact(changed_field_names: tuple[str, ...]) -> li
                 tags.append("electrical-spec-change")
             else:
                 tags.append("metadata-change")
+    return sorted(set(tags))
+
+
+def placement_distance_mm(old: Placement, new: Placement) -> float:
+    """Euclidean distance a component's origin moved between the two placements, in mm."""
+    return math.hypot(new.x - old.x, new.y - old.y)
+
+
+def rotation_delta_deg(old_deg: float, new_deg: float) -> float:
+    """Smallest absolute angle between two rotations, accounting for 360 degree wraparound."""
+    delta = abs(new_deg - old_deg) % 360.0
+    return min(delta, 360.0 - delta)
+
+
+def classify_placement_change_impact(
+    old: Placement,
+    new: Placement,
+    position_threshold: float,
+    rotation_threshold: float,
+) -> list[str]:
+    """Describe a placement change: moved past the threshold, rotated, and/or flipped sides.
+
+    Position and rotation each ignore sub-threshold jitter; a side flip is always significant.
+    A flip usually shifts position/rotation too, so several tags can apply at once.
+    """
+    tags: list[str] = []
+    if placement_distance_mm(old, new) > position_threshold:
+        tags.append("component-moved")
+    if rotation_delta_deg(old.rotation, new.rotation) > rotation_threshold:
+        tags.append("component-rotated")
+    if old.side != new.side:
+        tags.append("side-changed")
     return sorted(set(tags))

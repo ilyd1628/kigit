@@ -97,9 +97,7 @@ def test_cleanup_removes_temp_directories(tmp_path, monkeypatch):
         d = Path(name)
         d.mkdir()
         (d / "leftover").write_text("x")
-
-    # TODO: Temporary fix
-    cleanup_temp_data(None, None)
+    cleanup_temp_data("HEAD", None)
     assert not Path(SUBDIR_FOR_DIFFS).exists()
     assert not Path(NETLIST_TEMP_DIR).exists()
 
@@ -107,6 +105,4 @@ def test_cleanup_removes_temp_directories(tmp_path, monkeypatch):
 def test_cleanup_is_safe_when_nothing_to_remove(tmp_path, monkeypatch):
     """Tests if the clean up is safe when there is nothing to remove."""
     monkeypatch.chdir(tmp_path)
-
-    # TODO: Temporary fix
-    cleanup_temp_data(None, None)
+    cleanup_temp_data("HEAD", None)
