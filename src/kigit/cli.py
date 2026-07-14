@@ -37,6 +37,8 @@ app = typer.Typer(
     help="""
     Welcome to kigit :sparkles:
 
+    This version was written by group 1 within the SEL course.
+
     Use [bold bright_green]kigit[/bold bright_green] or [bold bright_green]kigit --help[/bold bright_green] for general help and [bold bright_green]kigit COMMAND --help[/bold bright_green] for help on a specific command.
 
     Run [bold bright_green]kigit diff[/bold bright_green] inside a KiCad project repository to see what changed since your last commit.
