@@ -5,18 +5,20 @@
 
 from pathlib import Path
 
-from typer.testing import CliRunner
-import kigit.argument_validators as av
 import pytest
+from typer.testing import CliRunner
 
+import kigit.argument_validators as av
 import kigit.cli as cli
 from kigit.argument_validators import commit_ref_callback
-from kigit.diff import BoardStatsDiff, NetlistDiff, SchematicDiff, ProjectDiff
+from kigit.board_stats_diff import BoardStatsDiff
 from kigit.file_ops import cleanup_temp_data, find_project_files
 from kigit.file_processor import process_project
 from kigit.git_operations import commit_exists_in_repo
 from kigit.health_checker import verify_dependencies
-from kigit.output_generator import generate_output, generate_project_output
+from kigit.output_generator import generate_project_output
+from kigit.project_diff import ProjectDiff
+from kigit.schematics_diff import NetlistDiff, SchematicDiff
 
 runner = CliRunner()
 

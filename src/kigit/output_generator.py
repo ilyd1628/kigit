@@ -8,17 +8,16 @@ from typing import Optional
 import typer
 
 from kigit.board_parser import Measurement
+from kigit.board_stats_diff import BoardStatsDiff, StatDelta
 from kigit.constants import STATUS_MESSAGES
-from kigit.diff import (
-    BoardStatsDiff,
+from kigit.project_diff import ProjectDiff
+from kigit.schematics_diff import (
     ComponentDiff,
     ComponentRename,
     NetDiff,
     NetlistDiff,
     NetRename,
-    ProjectDiff,
     SchematicDiff,
-    StatDelta,
     get_net_changes,
 )
 from kigit.schematics_parser import Component, Net, Node

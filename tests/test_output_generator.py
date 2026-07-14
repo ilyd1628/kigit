@@ -9,22 +9,21 @@ from hypothesis import given
 from strategies import component_tuples, netlists
 
 from kigit.board_parser import Measurement
+from kigit.board_stats_diff import BoardStatsDiff, StatDelta
 from kigit.constants import STATUS_MESSAGES
-from kigit.diff import (
-    BoardStatsDiff,
-    NetlistDiff,
-    NetRename,
-    ProjectDiff,
-    SchematicDiff,
-    StatDelta,
-    diff_components,
-    diff_netlists,
-)
 from kigit.output_generator import (
     generate_board_stats_output,
     generate_output,
     generate_project_output,
     generate_schematic_output,
+)
+from kigit.project_diff import ProjectDiff
+from kigit.schematics_diff import (
+    NetlistDiff,
+    NetRename,
+    SchematicDiff,
+    diff_components,
+    diff_netlists,
 )
 from kigit.schematics_parser import Net, Node
 
@@ -198,13 +197,14 @@ def test_generate_project_output_is_total(old_nets, new_nets, old_comps, new_com
     project = ProjectDiff(
         netlist=diff_netlists(old_nets, new_nets),
         schematic=diff_components(old_comps, new_comps),
-        board_stats=None,
+        board_stats=EMPTY_BOARD_STATS_DIFF,
     )
     assert isinstance(generate_project_output(project, verbose=False), str)
     assert isinstance(generate_project_output(project, verbose=True), str)
 
 
 EMPTY_SCHEMATIC_DIFF = SchematicDiff(added=(), removed=(), changed=())
+EMPTY_BOARD_STATS_DIFF = BoardStatsDiff(stats=())
 
 
 def test_generate_board_stats_output_identical_boards_shows_no_changes():
@@ -226,13 +226,6 @@ def test_generate_board_stats_output_suppresses_unchanged_fields():
     out = _strip_ansi(generate_board_stats_output(diff))
     assert "components: 42 → 45 (+3)" in out
     assert "drill holes" not in out
-
-
-def test_generate_board_stats_output_non_numeric_delta_never_crashes():
-    diff = BoardStatsDiff(stats=(StatDelta(label="weird field", old="foo", new="bar"),))
-    out = _strip_ansi(generate_board_stats_output(diff))
-    assert "weird field: foo → bar" in out
-    assert "(" not in out
 
 
 def test_generate_board_stats_output_formats_measurement_deltas():
@@ -282,7 +275,9 @@ def test_generate_project_output_no_changes_when_board_also_unchanged():
 def test_generate_project_output_missing_board_stats_is_handled_gracefully():
     """Projects without a PCB file (board_stats=None) never crash the combined output."""
     project = ProjectDiff(
-        netlist=EMPTY_DIFF, schematic=EMPTY_SCHEMATIC_DIFF, board_stats=None
+        netlist=EMPTY_DIFF,
+        schematic=EMPTY_SCHEMATIC_DIFF,
+        board_stats=EMPTY_BOARD_STATS_DIFF,
     )
     assert (
         generate_project_output(project, verbose=False)

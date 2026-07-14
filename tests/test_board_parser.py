@@ -6,10 +6,9 @@
 import json
 
 from hypothesis import given
+from strategies import board_stats_snapshots
 
 from kigit.board_parser import KiCadBoardStats, Measurement, parse_kicad_stats
-
-from strategies import board_stats_snapshots
 
 
 def _measurement_to_raw(m: Measurement | None):
@@ -48,7 +47,9 @@ def _to_json_dict(stats: KiCadBoardStats) -> dict:
             "min_track_width": _measurement_to_raw(stats.board.min_track_width),
             "min_drill_diameter": _measurement_to_raw(stats.board.min_drill_diameter),
             "board_thickness": _measurement_to_raw(stats.board.board_thickness),
-            "front_footprint_area": _measurement_to_raw(stats.board.front_footprint_area),
+            "front_footprint_area": _measurement_to_raw(
+                stats.board.front_footprint_area
+            ),
             "back_footprint_area": _measurement_to_raw(stats.board.back_footprint_area),
             "front_footprint_density": _measurement_to_raw(
                 stats.board.front_footprint_density
@@ -93,6 +94,7 @@ def test_parse_fixture_extracts_expected_summary_numbers():
     raw = open("tests/fixtures/pcb_stats_sample.json", encoding="utf-8").read()
     stats = parse_kicad_stats(raw)
 
+    assert stats.components.total is not None
     assert stats.components.total.total == 42
     assert stats.board.area == Measurement(value=1200.0, unit="mm²")
     assert stats.board.front_copper_area == Measurement(value=450.0, unit="mm²")
@@ -105,7 +107,7 @@ def test_parse_empty_json_never_crashes():
     stats = parse_kicad_stats("{}")
 
     assert stats.board.area is None
-    assert stats.components.total.total is None
+    assert stats.components.total is None or stats.components.total.total is None
     assert stats.drill_holes == []
 
 

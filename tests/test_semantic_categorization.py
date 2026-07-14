@@ -8,7 +8,7 @@ from hypothesis import assume, given
 from hypothesis import strategies as st
 from strategies import nodes, single_nets
 
-from kigit.diff import get_net_changes
+from kigit.schematics_diff import get_net_changes
 from kigit.schematics_parser import Net, Node
 from kigit.semantic_categorization import (
     HIGH_SPEED_KEYWORDS,

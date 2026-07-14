@@ -1,10 +1,12 @@
 from pathlib import Path
 
 from kigit.board_parser import parse_kicad_stats
-from kigit.diff import ProjectDiff, diff_board_stats, diff_components, diff_netlists
+from kigit.board_stats_diff import diff_board_stats
 from kigit.extractor import export_netlist, export_pcb_stats
 from kigit.file_ops import find_project_files
 from kigit.git_operations import add_worktree_detached
+from kigit.project_diff import ProjectDiff
+from kigit.schematics_diff import diff_components, diff_netlists
 
 # `from kigit.output_generator import NetlistDiff
 from kigit.schematics_parser import parse_components_from_xml, parse_netlist_from_xml
