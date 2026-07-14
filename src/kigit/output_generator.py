@@ -7,8 +7,10 @@ from typing import Optional
 
 import typer
 
+from kigit.board_parser import Measurement
 from kigit.constants import STATUS_MESSAGES
 from kigit.diff import (
+    BoardStatsDiff,
     ComponentDiff,
     ComponentRename,
     NetDiff,
@@ -16,6 +18,7 @@ from kigit.diff import (
     NetRename,
     ProjectDiff,
     SchematicDiff,
+    StatDelta,
     get_net_changes,
 )
 from kigit.schematics_parser import Component, Net, Node
@@ -427,6 +430,72 @@ def _generate_brief_output(netlist_diff: NetlistDiff) -> str:
     return "\n".join(lines) if lines else STATUS_MESSAGES["NO_CHANGES_TO_SHOW_MESSAGE"]
 
 
+def _format_stat_value(value: object) -> str:
+    """Format a single board-stat value (Measurement, int, bool, ...) for display."""
+    return str(value)
+
+
+def _format_signed_number(value: float | int) -> str:
+    """Format a numeric delta with an explicit sign, e.g. '+3' or '-20.5'."""
+    return f"{value:+g}" if isinstance(value, float) else f"{value:+d}"
+
+
+def _is_numeric(value: object) -> bool:
+    """True for int/float, excluding bool (a subclass of int with different semantics)."""
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def _format_stat_delta(delta: StatDelta) -> str:
+    """Format one board-stat line: 'label: old → new (±delta)' when it changed.
+
+    Falls back to a plain 'old → new' (no computed delta) for values that aren't a
+    Measurement or a number - a stat field never crashes the run just because it
+    can't be subtracted.
+    """
+    old_str = _format_stat_value(delta.old)
+    new_str = _format_stat_value(delta.new)
+
+    if isinstance(delta.old, Measurement) and isinstance(delta.new, Measurement):
+        change = delta.new.value - delta.old.value
+        unit_suffix = f" {delta.new.unit}" if delta.new.unit else ""
+    elif (
+        isinstance(delta.new, (int, float))
+        and not isinstance(delta.new, bool)
+        and isinstance(delta.old, (int, float))
+        and not isinstance(delta.old, bool)
+    ):
+        change = delta.new - delta.old
+        unit_suffix = ""
+    else:
+        return f"{delta.label}: {old_str} → {new_str}"
+
+    return f"{delta.label}: {old_str} → {new_str} ({_format_signed_number(change)}{unit_suffix})"
+
+
+def _generate_board_stat_line(delta: StatDelta) -> str:
+    """Format a single board-stat line, colored yellow when it changed."""
+    if not delta.changed:
+        return f"\t{delta.label}: {_format_stat_value(delta.old)}"
+    return typer.style(f"\t~ {_format_stat_delta(delta)}", fg=typer.colors.YELLOW)
+
+
+def generate_board_stats_output(board_stats: BoardStatsDiff, verbose: bool) -> str:
+    """Board-level summary diff (component count, board area, copper area, drill count, ...).
+
+    Brief mode (default) suppresses fields that didn't change; verbose shows every
+    comparable field, changed or not.
+    """
+    entries = (
+        board_stats.stats if verbose else [d for d in board_stats.stats if d.changed]
+    )
+    if not entries:
+        return STATUS_MESSAGES["NO_CHANGES_TO_SHOW_MESSAGE"]
+
+    lines = [typer.style("Board:", fg=typer.colors.CYAN, bold=True)]
+    lines.extend(_generate_board_stat_line(d) for d in entries)
+    return "\n".join(lines)
+
+
 def _netlist_has_changes(d: NetlistDiff) -> bool:
     return bool(d.added or d.removed or d.changed or d.renamed)
 
@@ -435,12 +504,17 @@ def _schematic_has_changes(d: SchematicDiff) -> bool:
     return bool(d.added or d.removed or d.changed or d.renamed)
 
 
+def _board_stats_has_changes(d: Optional[BoardStatsDiff]) -> bool:
+    return d is not None and d.has_changes
+
+
 def generate_project_output(project_diff: ProjectDiff, verbose: bool) -> str:
-    """Render the combined component + netlist diff for `kigit diff`."""
+    """Render the combined component + netlist + board-summary diff for `kigit diff`."""
     comp_changes = _schematic_has_changes(project_diff.schematic)
     net_changes = _netlist_has_changes(project_diff.netlist)
+    board_changes = _board_stats_has_changes(project_diff.board_stats)
 
-    if not comp_changes and not net_changes:
+    if not comp_changes and not net_changes and not board_changes:
         return STATUS_MESSAGES["NO_CHANGES_TO_SHOW_MESSAGE"]
 
     parts = []
@@ -448,7 +522,9 @@ def generate_project_output(project_diff: ProjectDiff, verbose: bool) -> str:
         parts.append(generate_schematic_output(project_diff.schematic, verbose))
     if net_changes:
         parts.append(generate_output(project_diff.netlist, verbose))
+    if board_changes:
+        parts.append(generate_board_stats_output(project_diff.board_stats, verbose))
 
-    # Exactly one line break between the component block and the net block, regardless of
-    # whether each block ends with a separator (verbose) or a bare counter line (brief).
+    # Exactly one line break between blocks, regardless of whether each block ends with a
+    # separator (verbose) or a bare counter line (brief).
     return "\n".join(part.rstrip("\n") for part in parts)

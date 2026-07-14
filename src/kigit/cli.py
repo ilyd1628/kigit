@@ -19,7 +19,7 @@ from kigit.argument_validators import (
 )
 from kigit.constants import LOG_DIR, STATUS_MESSAGES
 from kigit.file_ops import cleanup_temp_data, find_project_files
-from kigit.file_processor import process_sch_file
+from kigit.file_processor import process_project
 from kigit.health_checker import verify_dependencies
 from kigit.logger import configure_logger, get_logger
 from kigit.message_printer import print_message
@@ -111,7 +111,7 @@ def diff(
     ] = False,
 ):
     """
-    Summarizes differences between two KiCad project states in a structured and understandable way, filtering out noise from formatting, ordering, and tool-generated metadata.
+    Summarizes differences between two KiCad project states in a structured and understandable way, filtering out noise from formatting, ordering, and tool-generated metadata. When the project has a PCB (.kicad_pcb) present in both states, a board-level summary (component count, board area, copper area, drill count) is included.
 
     [deep_sky_blue1]Remarks:[/deep_sky_blue1]
     When omitting the second reference commit, the comparison will be done between the first reference commit (default: HEAD) and the file in the working directory.
@@ -146,8 +146,19 @@ def diff(
             )
             raise typer.Exit(code=1)
 
-        project_diff = process_sch_file(
-            c1_ref, c2_ref, schematics_file_path, search_depth
+        board_file_path = project_files.get("PCB")
+
+        if board_file_path is None:
+            print_message(
+                formatted_message=STATUS_MESSAGES["NO_BOARD_FILE_FOUND_MESSAGE"].format(
+                    search_directory=search_directory
+                ),
+                type="Error",
+            )
+            raise typer.Exit(code=1)
+
+        project_diff = process_project(
+            c1_ref, c2_ref, schematics_file_path, board_file_path, search_depth
         )
 
         print_message(generate_project_output(project_diff, verbose), type="Override")

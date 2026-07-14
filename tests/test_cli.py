@@ -11,14 +11,22 @@ import pytest
 
 import kigit.cli as cli
 from kigit.argument_validators import commit_ref_callback
-from kigit.diff import NetlistDiff, SchematicDiff, ProjectDiff
+from kigit.diff import BoardStatsDiff, NetlistDiff, SchematicDiff, ProjectDiff
 from kigit.file_ops import cleanup_temp_data, find_project_files
-from kigit.file_processor import process_sch_file
+from kigit.file_processor import process_project
 from kigit.git_operations import commit_exists_in_repo
 from kigit.health_checker import verify_dependencies
 from kigit.output_generator import generate_output, generate_project_output
 
 runner = CliRunner()
+
+EMPTY_PROJECT_DIFF = ProjectDiff(
+    netlist=NetlistDiff(
+        added=frozenset(), removed=frozenset(), changed=frozenset(), renamed=frozenset()
+    ),
+    schematic=SchematicDiff(added=(), removed=(), changed=()),
+    board_stats=BoardStatsDiff(stats=()),
+)
 
 
 @pytest.fixture(autouse=True)
@@ -43,22 +51,14 @@ def _mock_happy_path(monkeypatch, output="DIFF-OUTPUT"):
 
     monkeypatch.setattr(
         cli,
-        process_sch_file.__name__,
-        lambda a, b, c: ProjectDiff(
-            netlist=NetlistDiff(
-                added=frozenset(),
-                removed=frozenset(),
-                changed=frozenset(),
-                renamed=frozenset(),
-            ),
-            schematic=SchematicDiff(added=(), removed=(), changed=()),
-        ),
+        process_project.__name__,
+        lambda c1_ref, c2_ref, sch_path, pcb_path, depth: EMPTY_PROJECT_DIFF,
     )
 
     monkeypatch.setattr(
         cli, generate_project_output.__name__, lambda diff, verbose: output
     )
-    monkeypatch.setattr(cli, cleanup_temp_data.__name__, lambda: None)
+    monkeypatch.setattr(cli, cleanup_temp_data.__name__, lambda *a, **k: None)
 
 
 def test_version_prints_package_version(monkeypatch):
@@ -97,16 +97,9 @@ def test_diff_passes_both_refs_when_given(monkeypatch):
 
     monkeypatch.setattr(
         cli,
-        process_sch_file.__name__,
-        lambda a, b, c: (
-            refs.append(a)
-            or refs.append(b)
-            or NetlistDiff(
-                added=frozenset([]),
-                removed=frozenset([]),
-                changed=frozenset([]),
-                renamed=frozenset([]),
-            )
+        process_project.__name__,
+        lambda c1_ref, c2_ref, sch_path, pcb_path, depth: (
+            refs.append(c1_ref) or refs.append(c2_ref) or EMPTY_PROJECT_DIFF
         ),
     )
 
@@ -128,12 +121,35 @@ def test_diff_no_schematic_reports_message(monkeypatch):
     )
     monkeypatch.setattr(
         cli,
-        process_sch_file.__name__,
-        lambda a, b, c: None,
+        process_project.__name__,
+        lambda c1_ref, c2_ref, sch_path, pcb_path, depth: None,
     )
-    monkeypatch.setattr(cli, cleanup_temp_data.__name__, lambda: None)
+    monkeypatch.setattr(cli, cleanup_temp_data.__name__, lambda *a, **k: None)
     result = runner.invoke(cli.app, ["diff"])
     assert "No schematics file" in result.output
+
+
+def test_diff_no_board_reports_message(monkeypatch):
+    """Tests if no PCB file found results in a No board file message (PCB is required)."""
+    monkeypatch.setattr(cli, verify_dependencies.__name__, lambda *a, **k: True)
+    monkeypatch.setattr(
+        cli,
+        find_project_files.__name__,
+        lambda a, b: {
+            "PRO": Path("board.kicad_pro"),
+            "SCH": Path("board.kicad_sch"),
+            "PCB": None,
+        },
+    )
+    monkeypatch.setattr(
+        cli,
+        process_project.__name__,
+        lambda c1_ref, c2_ref, sch_path, pcb_path, depth: None,
+    )
+    monkeypatch.setattr(cli, cleanup_temp_data.__name__, lambda *a, **k: None)
+    result = runner.invoke(cli.app, ["diff"])
+    assert "No board file" in result.output
+    assert result.exit_code != 0
 
 
 def test_diff_always_cleans_up_temp_data(monkeypatch):
@@ -142,7 +158,7 @@ def test_diff_always_cleans_up_temp_data(monkeypatch):
     monkeypatch.setattr(cli, verify_dependencies.__name__, lambda *a, **k: True)
     monkeypatch.setattr(cli, find_project_files.__name__, lambda *a, **k: None)
     monkeypatch.setattr(
-        cli, cleanup_temp_data.__name__, lambda: calls.update(n=calls["n"] + 1)
+        cli, cleanup_temp_data.__name__, lambda *a, **k: calls.update(n=calls["n"] + 1)
     )
     runner.invoke(cli.app, ["diff"])
     assert calls["n"] == 1
@@ -158,6 +174,6 @@ def test_diff_no_schematic_exits_nonzero(monkeypatch):
     """Tests if with not schematic file it exits in a non zero code."""
     monkeypatch.setattr(cli, verify_dependencies.__name__, lambda *a, **k: True)
     monkeypatch.setattr(cli, find_project_files.__name__, lambda *a, **k: None)
-    monkeypatch.setattr(cli, cleanup_temp_data.__name__, lambda: None)
+    monkeypatch.setattr(cli, cleanup_temp_data.__name__, lambda *a, **k: None)
     result = runner.invoke(cli.app, ["diff"])
     assert result.exit_code != 0

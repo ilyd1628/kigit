@@ -8,15 +8,20 @@ import re
 from hypothesis import given
 from strategies import component_tuples, netlists
 
+from kigit.board_parser import Measurement
 from kigit.constants import STATUS_MESSAGES
 from kigit.diff import (
+    BoardStatsDiff,
     NetlistDiff,
     NetRename,
     ProjectDiff,
+    SchematicDiff,
+    StatDelta,
     diff_components,
     diff_netlists,
 )
 from kigit.output_generator import (
+    generate_board_stats_output,
     generate_output,
     generate_project_output,
     generate_schematic_output,
@@ -193,6 +198,117 @@ def test_generate_project_output_is_total(old_nets, new_nets, old_comps, new_com
     project = ProjectDiff(
         netlist=diff_netlists(old_nets, new_nets),
         schematic=diff_components(old_comps, new_comps),
+        board_stats=None,
     )
     assert isinstance(generate_project_output(project, verbose=False), str)
     assert isinstance(generate_project_output(project, verbose=True), str)
+
+
+EMPTY_SCHEMATIC_DIFF = SchematicDiff(added=(), removed=(), changed=())
+
+
+def test_generate_board_stats_output_identical_boards_shows_no_changes():
+    """Given identical boards, the message matches the shared 'no changes' message."""
+    diff = BoardStatsDiff(
+        stats=(StatDelta(label="components", old=42, new=42),)
+    )
+    assert (
+        generate_board_stats_output(diff, verbose=False)
+        == STATUS_MESSAGES["NO_CHANGES_TO_SHOW_MESSAGE"]
+    )
+    assert (
+        generate_board_stats_output(diff, verbose=True)
+        != STATUS_MESSAGES["NO_CHANGES_TO_SHOW_MESSAGE"]
+    )
+
+
+def test_generate_board_stats_output_brief_suppresses_unchanged_fields():
+    """Brief mode only shows fields that actually changed."""
+    diff = BoardStatsDiff(
+        stats=(
+            StatDelta(label="components", old=42, new=45),
+            StatDelta(label="drill holes", old=10, new=10),
+        )
+    )
+    out = _strip_ansi(generate_board_stats_output(diff, verbose=False))
+    assert "components: 42 → 45 (+3)" in out
+    assert "drill holes" not in out
+
+
+def test_generate_board_stats_output_verbose_shows_all_fields():
+    """Verbose mode shows unchanged fields too, alongside changed ones."""
+    diff = BoardStatsDiff(
+        stats=(
+            StatDelta(label="components", old=42, new=45),
+            StatDelta(label="drill holes", old=10, new=10),
+        )
+    )
+    out = _strip_ansi(generate_board_stats_output(diff, verbose=True))
+    assert "components: 42 → 45 (+3)" in out
+    assert "drill holes: 10" in out
+
+
+def test_generate_board_stats_output_non_numeric_delta_never_crashes():
+    """A StatDelta holding non-numeric, non-Measurement values falls back to a plain
+    'old → new' line instead of raising when the delta can't be computed."""
+    diff = BoardStatsDiff(
+        stats=(StatDelta(label="weird field", old="foo", new="bar"),)
+    )
+    out = _strip_ansi(generate_board_stats_output(diff, verbose=False))
+    assert "weird field: foo → bar" in out
+    assert "(" not in out
+
+
+def test_generate_board_stats_output_formats_measurement_deltas():
+    """A Measurement delta shows old, new and the numeric change with its unit."""
+    diff = BoardStatsDiff(
+        stats=(
+            StatDelta(
+                label="board area",
+                old=Measurement(value=1200.0, unit="mm2"),
+                new=Measurement(value=1180.0, unit="mm2"),
+            ),
+        )
+    )
+    out = _strip_ansi(generate_board_stats_output(diff, verbose=False))
+    assert "board area: 1200.0 mm2 → 1180.0 mm2 (-20 mm2)" in out
+
+
+def test_generate_project_output_includes_board_section_when_changed():
+    """The combined project output surfaces board-level changes as their own section."""
+    project = ProjectDiff(
+        netlist=EMPTY_DIFF,
+        schematic=EMPTY_SCHEMATIC_DIFF,
+        board_stats=BoardStatsDiff(
+            stats=(StatDelta(label="components", old=42, new=45),)
+        ),
+    )
+    out = _strip_ansi(generate_project_output(project, verbose=False))
+    assert "Board:" in out
+    assert "components: 42 → 45 (+3)" in out
+
+
+def test_generate_project_output_no_changes_when_board_also_unchanged():
+    """If nothing changed anywhere - including the board - the shared message is shown."""
+    project = ProjectDiff(
+        netlist=EMPTY_DIFF,
+        schematic=EMPTY_SCHEMATIC_DIFF,
+        board_stats=BoardStatsDiff(
+            stats=(StatDelta(label="components", old=42, new=42),)
+        ),
+    )
+    assert (
+        generate_project_output(project, verbose=False)
+        == STATUS_MESSAGES["NO_CHANGES_TO_SHOW_MESSAGE"]
+    )
+
+
+def test_generate_project_output_missing_board_stats_is_handled_gracefully():
+    """Projects without a PCB file (board_stats=None) never crash the combined output."""
+    project = ProjectDiff(
+        netlist=EMPTY_DIFF, schematic=EMPTY_SCHEMATIC_DIFF, board_stats=None
+    )
+    assert (
+        generate_project_output(project, verbose=False)
+        == STATUS_MESSAGES["NO_CHANGES_TO_SHOW_MESSAGE"]
+    )

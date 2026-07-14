@@ -1,0 +1,51 @@
+{
+  "metadata": {
+    "date": "2026-02-01 09:30:00",
+    "generator": "pcbnew",
+    "project": "my_project",
+    "board_name": "my_project.kicad_pcb"
+  },
+  "board": {
+    "has_outline": true,
+    "width": "100.0 mm",
+    "height": "78.0 mm",
+    "area": "1180.0 mm²",
+    "front_component_density": "0.55",
+    "back_component_density": "0.0",
+    "front_copper_area": "470.0 mm²",
+    "back_copper_area": "300.0 mm²",
+    "min_track_clearance": "0.2 mm",
+    "min_track_width": "0.2 mm",
+    "min_drill_diameter": "0.3 mm",
+    "board_thickness": "1.6 mm",
+    "front_footprint_area": "210.0 mm²",
+    "back_footprint_area": "0.0 mm²",
+    "front_footprint_density": "0.21",
+    "back_footprint_density": "0.0"
+  },
+  "pads": {
+    "through_hole": 22,
+    "smd": 86,
+    "connector": 4,
+    "npth": 4,
+    "castellated": 0,
+    "press_fit": 0
+  },
+  "vias": {
+    "through": 33,
+    "blind": 0,
+    "buried": 0,
+    "micro": 0
+  },
+  "components": {
+    "tht": { "front": 5, "back": 0, "total": 5 },
+    "smd": { "front": 40, "back": 0, "total": 40 },
+    "unspecified": { "front": 0, "back": 0, "total": 0 },
+    "total": { "front": 45, "back": 0, "total": 45 }
+  },
+  "drill_holes": [
+    { "x": 1.0, "y": 2.0, "diameter": "0.3 mm" },
+    { "x": 3.0, "y": 4.0, "diameter": "0.3 mm" },
+    { "x": 5.0, "y": 6.0, "diameter": "0.3 mm" }
+  ]
+}

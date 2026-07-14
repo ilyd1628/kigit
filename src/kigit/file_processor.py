@@ -1,7 +1,8 @@
 from pathlib import Path
 
-from kigit.diff import ProjectDiff, diff_components, diff_netlists
-from kigit.extractor import export_netlist
+from kigit.board_parser import parse_kicad_stats
+from kigit.diff import ProjectDiff, diff_board_stats, diff_components, diff_netlists
+from kigit.extractor import export_netlist, export_pcb_stats
 from kigit.file_ops import find_project_files
 from kigit.git_operations import add_worktree_detached
 
@@ -9,38 +10,15 @@ from kigit.git_operations import add_worktree_detached
 from kigit.schematics_parser import parse_components_from_xml, parse_netlist_from_xml
 
 
-def process_sch_file(
-    c1_ref: str, c2_ref: str | None, schematics_file_path: Path, depth: int
-) -> ProjectDiff:
+def process_pcb_file(c1_pcb_path: Path, c2_pcb_path: Path):
+    c1_stats = parse_kicad_stats(export_pcb_stats(c1_pcb_path))
+    c2_stats = parse_kicad_stats(export_pcb_stats(c2_pcb_path))
+    return diff_board_stats(c1_stats, c2_stats)
+
+
+def process_sch_file(c1_sch_path: Path, c2_sch_path: Path) -> dict:
     # builds and parses xml through the KiCad cli of the sch.
-    work_tree_1 = add_worktree_detached(c1_ref)
-    project_files_in_work_tree_1 = find_project_files(work_tree_1, depth)
-
-    if not project_files_in_work_tree_1:
-        raise Exception("Project files weren't found in the detached work tree!")
-
-    c1_sch_path = project_files_in_work_tree_1.get("SCH")
-
-    if not c1_sch_path:
-        raise Exception("Schematics file wasn't found in the detached work tree!")
-
     c1_netlist_xml = export_netlist(c1_sch_path)
-    # c1_netlist = parse_netlist_from_xml(c1_netlist_xml)
-    #
-    if c2_ref is None:
-        c2_sch_path = schematics_file_path
-    else:
-        work_tree_2 = add_worktree_detached(c2_ref)
-        project_files_in_work_tree_2 = find_project_files(work_tree_2, depth)
-
-        if not project_files_in_work_tree_2:
-            raise Exception("Project files weren't found in the detached work tree!")
-
-        c2_sch_path = project_files_in_work_tree_2.get("SCH")
-
-        if not c2_sch_path:
-            raise Exception("Schematics file wasn't found in the detached work tree!")
-
     c2_netlist_xml = export_netlist(c2_sch_path)
 
     # Component diff first: its renames feed the netlist diff so a renamed component
@@ -57,4 +35,58 @@ def process_sch_file(
         parse_netlist_from_xml(c2_netlist_xml),
         rename_map,
     )
-    return ProjectDiff(netlist=netlist_diff, schematic=schematic_diff)
+
+    return {"net": netlist_diff, "schematic": schematic_diff}
+
+
+def process_project(
+    c1_ref: str,
+    c2_ref: str | None,
+    schematics_file_path: Path,
+    pcb_file_path: Path,
+    depth: int,
+) -> ProjectDiff:
+    work_tree_1 = add_worktree_detached(c1_ref)
+    project_files_in_work_tree_1 = find_project_files(work_tree_1, depth)
+
+    if not project_files_in_work_tree_1:
+        raise Exception("Project files weren't found in the detached work tree!")
+
+    c1_sch_path = project_files_in_work_tree_1.get("SCH")
+
+    if not c1_sch_path:
+        raise Exception("Schematics file wasn't found in the detached work tree!")
+
+    c1_pcb_path = project_files_in_work_tree_1.get("PCB")
+
+    if not c1_pcb_path:
+        raise Exception("Board file wasn't found in the detached work tree!")
+
+    if c2_ref is None:
+        c2_sch_path = schematics_file_path
+        c2_pcb_path = pcb_file_path
+    else:
+        work_tree_2 = add_worktree_detached(c2_ref)
+        project_files_in_work_tree_2 = find_project_files(work_tree_2, depth)
+
+        if not project_files_in_work_tree_2:
+            raise Exception("Project files weren't found in the detached work tree!")
+
+        c2_sch_path = project_files_in_work_tree_2.get("SCH")
+
+        if not c2_sch_path:
+            raise Exception("Schematics file wasn't found in the detached work tree!")
+
+        c2_pcb_path = project_files_in_work_tree_2.get("PCB")
+
+        if not c2_pcb_path:
+            raise Exception("Board file wasn't found in the detached work tree!")
+
+    sch_diff = process_sch_file(c1_sch_path, c2_sch_path)
+    pcb_stats_diff = process_pcb_file(c1_pcb_path, c2_pcb_path)
+
+    return ProjectDiff(
+        netlist=sch_diff["net"],
+        schematic=sch_diff["schematic"],
+        board_stats=pcb_stats_diff,
+    )

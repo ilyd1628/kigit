@@ -47,13 +47,21 @@ as `power-net`, `ground-net`, `critical-net`, `high-speed-net`, connectivity lev
 impact tags like `connectivity-increased`, `node-added`, or `pin-function-changed`.
 Purely cosmetic differences and unconnected (`unconnected-*`) nets are filtered out.
 
+When the project also has a PCB (`.kicad_pcb`), `kigit diff` additionally exports a
+**board-level statistics summary** for both states via `kicad-cli` and reports the
+numeric deltas: component count, board area, front/back copper area, and drill hole
+count. Only fields that actually changed are shown (zero-difference fields are
+suppressed), and a field that's missing from one of the two exports is treated as
+unchanged rather than reported as a spurious change.
+
 ### Not in scope yet
 
 To set expectations for 0.0.4, the following are **not** analyzed yet and are planned for
 later releases:
 
 - component **value** changes (e.g. a resistor going from 10k to 4.7k),
-- **PCB layout** (`.kicad_pcb`) changes,
+- geometric **PCB layout** changes (traces, placement, silkscreen) - only the
+  board-level statistics summary described above is available today,
 - further changes
 
 ---
@@ -177,6 +185,15 @@ Changed Nets:
    + U3 pin 4 (VCC, power_in)
 ```
 
+Board-level summary (shown when the project has a `.kicad_pcb`, only for fields that
+changed):
+
+```text
+Board:
+ ~ components: 42 → 45 (+3)
+ ~ board area: 1200.0 mm² → 1180.0 mm² (-20 mm²)
+```
+
 When nothing meaningful changed:
 
 ```text
@@ -192,18 +209,22 @@ No semantically meaningful changes to show.
 Before the steps below, `kigit diff` validates its arguments (commit refs, search path,
 search depth) and stops early with a clear message if any are invalid.
 
-1. **Locate** — find the project's `.kicad_pro` and the matching `.kicad_sch` within the
-   configured search directory and depth.
-2. **Retrieve** — for each requested Git reference, extract that version of the schematic
-   with `git show <ref>:<path>` into a temporary working area.
-3. **Export** — run `kicad-cli sch export netlist --format kicadxml` on each version to
-   produce a netlist in KiCad XML.
+1. **Locate** — find the project's `.kicad_pro` and the matching `.kicad_sch` (and
+   `.kicad_pcb`, if present) within the configured search directory and depth.
+2. **Retrieve** — for each requested Git reference, extract that version of the project
+   with `git show <ref>:<path>` (schematic) or a detached worktree (PCB) into a
+   temporary working area.
+3. **Export** — run `kicad-cli sch export netlist --format kicadxml` on each schematic
+   version, and, when a PCB is present on both sides, `kicad-cli pcb export stats
+   --format json` on each board version.
 4. **Parse** — read the `<nets>` section into an immutable model of nets and their
-   nodes (component reference, pin, pin function, pin type).
+   nodes (component reference, pin, pin function, pin type); parse the board stats JSON
+   into a matching model of board/pad/via/component counts and measurements.
 5. **Diff** — compute added / removed / changed / renamed nets, ignoring net codes and
-   `unconnected-*` nets, and detect renames by matching nets with identical connections.
+   `unconnected-*` nets, and detect renames by matching nets with identical connections;
+   compute numeric deltas for the board-level summary fields.
 6. **Classify & report** — tag each net and change with semantic categories and print a
-   readable summary.
+   readable summary, including the board-level summary when applicable.
 
 ---
 
@@ -211,11 +232,11 @@ search depth) and stops early with a clear message if any are invalid.
 
 - Diagnostic logs are written to a `kigit-log/` directory in the current working
   directory. If a run fails unexpectedly, this is the first place to look.
-- Temporary working data (`.kigit_temp/`, `.kigit_netlist_temp/`) is created during a run
-  and cleaned up automatically afterwards.
+- Temporary working data (`.kigit_temp/`, `.kigit_netlist_temp/`, `.kigit_stats_temp/`)
+  is created during a run and cleaned up automatically afterwards.
 
-You may wish to add `kigit-log/`, `.kigit_temp/`, and `.kigit_netlist_temp/` to your
-`.gitignore`.
+You may wish to add `kigit-log/`, `.kigit_temp/`, `.kigit_netlist_temp/`, and
+`.kigit_stats_temp/` to your `.gitignore`.
 
 ---
 

@@ -18,7 +18,7 @@ def export_netlist(sch_path: Path) -> str:
     if not sch_path.is_file():
         raise FileNotFoundError(sch_path)
 
-    output_path = Path(NETLIST_TEMP_DIR) / "stats.json"
+    output_path = Path(NETLIST_TEMP_DIR) / "netlist.xml"
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
     try:
@@ -51,15 +51,17 @@ def export_netlist(sch_path: Path) -> str:
 
 
 def export_pcb_stats(pcb_path: Path) -> str:
+    """Runs `kicad-cli pcb export stats --format json` and returns the unparsed json as str."""
+
     # if no board(pcb) file is found it raises an error.
     if not pcb_path.is_file():
         raise FileNotFoundError(pcb_path)
 
-    output_path = Path(STATS_TEMP_DIR) / "netlist.xml"
+    output_path = Path(STATS_TEMP_DIR) / "stats.json"
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
     try:
-        # tries to output the xml of the sch file via KiCad cli.
+        # tries to output the stats json of the pcb file via KiCad cli.
         subprocess.run(
             [
                 "kicad-cli",
