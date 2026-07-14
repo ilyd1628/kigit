@@ -5,7 +5,6 @@
 
 from collections import defaultdict
 from dataclasses import dataclass
-from typing import Optional
 
 from kigit.board_parser import KiCadBoardStats
 from kigit.schematics_parser import Component, Net, Netlist, Node
