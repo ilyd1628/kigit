@@ -446,12 +446,7 @@ def _is_numeric(value: object) -> bool:
 
 
 def _format_stat_delta(delta: StatDelta) -> str:
-    """Format one board-stat line: 'label: old → new (±delta)' when it changed.
-
-    Falls back to a plain 'old → new' (no computed delta) for values that aren't a
-    Measurement or a number - a stat field never crashes the run just because it
-    can't be subtracted.
-    """
+    """Format one board-stat line: 'label: old → new (±delta)' when it changed."""
     old_str = _format_stat_value(delta.old)
     new_str = _format_stat_value(delta.new)
 
@@ -473,26 +468,18 @@ def _format_stat_delta(delta: StatDelta) -> str:
 
 
 def _generate_board_stat_line(delta: StatDelta) -> str:
-    """Format a single board-stat line, colored yellow when it changed."""
-    if not delta.changed:
-        return f"\t{delta.label}: {_format_stat_value(delta.old)}"
+    """Format a single changed board-stat line, colored yellow."""
     return typer.style(f"\t~ {_format_stat_delta(delta)}", fg=typer.colors.YELLOW)
 
 
-def generate_board_stats_output(board_stats: BoardStatsDiff, verbose: bool) -> str:
-    """Board-level summary diff (component count, board area, copper area, drill count, ...).
-
-    Brief mode (default) suppresses fields that didn't change; verbose shows every
-    comparable field, changed or not.
-    """
-    entries = (
-        board_stats.stats if verbose else [d for d in board_stats.stats if d.changed]
-    )
-    if not entries:
+def generate_board_stats_output(board_stats: BoardStatsDiff) -> str:
+    """Board-level summary diff (component count, board area, copper area, drill count, ...)."""
+    changed = [d for d in board_stats.stats if d.changed]
+    if not changed:
         return STATUS_MESSAGES["NO_CHANGES_TO_SHOW_MESSAGE"]
 
     lines = [typer.style("Board:", fg=typer.colors.CYAN, bold=True)]
-    lines.extend(_generate_board_stat_line(d) for d in entries)
+    lines.extend(_generate_board_stat_line(d) for d in changed)
     return "\n".join(lines)
 
 
@@ -523,7 +510,7 @@ def generate_project_output(project_diff: ProjectDiff, verbose: bool) -> str:
     if net_changes:
         parts.append(generate_output(project_diff.netlist, verbose))
     if board_changes:
-        parts.append(generate_board_stats_output(project_diff.board_stats, verbose))
+        parts.append(generate_board_stats_output(project_diff.board_stats))
 
     # Exactly one line break between blocks, regardless of whether each block ends with a
     # separator (verbose) or a bare counter line (brief).

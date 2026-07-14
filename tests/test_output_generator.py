@@ -209,52 +209,28 @@ EMPTY_SCHEMATIC_DIFF = SchematicDiff(added=(), removed=(), changed=())
 
 def test_generate_board_stats_output_identical_boards_shows_no_changes():
     """Given identical boards, the message matches the shared 'no changes' message."""
-    diff = BoardStatsDiff(
-        stats=(StatDelta(label="components", old=42, new=42),)
-    )
+    diff = BoardStatsDiff(stats=(StatDelta(label="components", old=42, new=42),))
     assert (
-        generate_board_stats_output(diff, verbose=False)
+        generate_board_stats_output(diff)
         == STATUS_MESSAGES["NO_CHANGES_TO_SHOW_MESSAGE"]
     )
-    assert (
-        generate_board_stats_output(diff, verbose=True)
-        != STATUS_MESSAGES["NO_CHANGES_TO_SHOW_MESSAGE"]
-    )
 
 
-def test_generate_board_stats_output_brief_suppresses_unchanged_fields():
-    """Brief mode only shows fields that actually changed."""
+def test_generate_board_stats_output_suppresses_unchanged_fields():
     diff = BoardStatsDiff(
         stats=(
             StatDelta(label="components", old=42, new=45),
             StatDelta(label="drill holes", old=10, new=10),
         )
     )
-    out = _strip_ansi(generate_board_stats_output(diff, verbose=False))
+    out = _strip_ansi(generate_board_stats_output(diff))
     assert "components: 42 → 45 (+3)" in out
     assert "drill holes" not in out
 
 
-def test_generate_board_stats_output_verbose_shows_all_fields():
-    """Verbose mode shows unchanged fields too, alongside changed ones."""
-    diff = BoardStatsDiff(
-        stats=(
-            StatDelta(label="components", old=42, new=45),
-            StatDelta(label="drill holes", old=10, new=10),
-        )
-    )
-    out = _strip_ansi(generate_board_stats_output(diff, verbose=True))
-    assert "components: 42 → 45 (+3)" in out
-    assert "drill holes: 10" in out
-
-
 def test_generate_board_stats_output_non_numeric_delta_never_crashes():
-    """A StatDelta holding non-numeric, non-Measurement values falls back to a plain
-    'old → new' line instead of raising when the delta can't be computed."""
-    diff = BoardStatsDiff(
-        stats=(StatDelta(label="weird field", old="foo", new="bar"),)
-    )
-    out = _strip_ansi(generate_board_stats_output(diff, verbose=False))
+    diff = BoardStatsDiff(stats=(StatDelta(label="weird field", old="foo", new="bar"),))
+    out = _strip_ansi(generate_board_stats_output(diff))
     assert "weird field: foo → bar" in out
     assert "(" not in out
 
@@ -270,7 +246,7 @@ def test_generate_board_stats_output_formats_measurement_deltas():
             ),
         )
     )
-    out = _strip_ansi(generate_board_stats_output(diff, verbose=False))
+    out = _strip_ansi(generate_board_stats_output(diff))
     assert "board area: 1200.0 mm2 → 1180.0 mm2 (-20 mm2)" in out
 
 
