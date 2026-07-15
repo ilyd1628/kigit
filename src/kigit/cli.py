@@ -98,7 +98,7 @@ def diff(
             "--search-depth",
             "-p",
             callback=search_depth_callback,
-            help="How many directory levels to descend when locating the project and schematic files.",
+            help="How many directory levels to descend when locating the project, schematic, and board files.",
         ),
     ] = 2,
     search_directory: Annotated[
@@ -107,7 +107,7 @@ def diff(
             "--search-directory",
             "-d",
             callback=search_directory_callback,
-            help="Root directory for the project and schematic file lookup.",
+            help="Root directory for the project, schematic, and board file lookup.",
         ),
     ] = Path("."),
     verbose: Annotated[
@@ -124,7 +124,7 @@ def diff(
 
     Reports schematic (component) changes, netlist (connectivity) changes, and - when the project has a board file - [bold]placement[/bold] changes: components that were moved, rotated, or flipped to the other side of the board.
 
-    By default it prints the comparison header and a summary block: one counter line per area, plus an [bold]! impact:[/bold] line collecting every impact tag found in the diff, most serious first - enough to decide whether a change is commit-ready. With [bold bright_green]--verbose[/bold bright_green] the detail sections follow, including [bold]Net Structure Changes[/bold], which narrates net splits, merges, and pin moves so that every change is reported exactly once.
+    By default it prints the comparison header and a summary block: one counter line per area, plus an [bold]! impact:[/bold] line collecting every impact tag found in the diff, most serious first - enough to decide whether a change is commit-ready. With [bold bright_green]--verbose[/bold bright_green] the detail sections follow, including [bold]Net Structure Changes[/bold], which narrates net splits, merges, and pin moves so that every change is reported exactly once, and - when a board file is present - the [bold]Board[/bold] summary with the per-stat deltas.
 
     [deep_sky_blue1]Remarks:[/deep_sky_blue1]
     When omitting the second reference commit, the comparison will be done between the first reference commit (default: HEAD) and the file in the working directory. There is deliberately no separate status command: plain [bold bright_green]kigit diff[/bold bright_green] is that view.

@@ -23,9 +23,9 @@ re-ordering, and tool-generated metadata, so it tells you *that* a file changed 
 electrical terms instead: which components changed, and which nets were added,
 removed, renamed, or rewired.
 
-> **Status: early preview (0.0.5).** This is an early public release. It focuses on
-> schematic components, the netlist, and board placement, and intentionally does a
-> small set of things well. Interfaces and output may change in future versions. Bug
+> **Status: early preview (0.0.7).** This is an early public release. It focuses on
+> schematic components, the netlist, board placement, and a board-level statistics
+> summary, and intentionally does a small set of things well. Interfaces and output may change in future versions. Bug
 > reports and feedback are very welcome.
 
 ---
@@ -79,7 +79,7 @@ unchanged rather than reported as a spurious change.
 
 ### Not in scope yet
 
-To set expectations for 0.0.5, the following are **not** analyzed yet and are planned
+To set expectations for 0.0.7, the following are **not** analyzed yet and are planned
 for later releases:
 
 - full **PCB routing** (`.kicad_pcb`) — copper, traces, and zones (component
@@ -157,8 +157,8 @@ formatting, ordering, and tool-generated metadata.
 | --- | --- | --- | --- |
 | `--c1-ref` | `-c1` | `HEAD` | Git reference (commit, branch, or tag) used as the **first** state for comparison. Validated up front: must resolve in the repository. |
 | `--c2-ref` | `-c2` | *none* | Git reference used as the **second** state. When omitted, the first ref is compared against the **working-directory** schematic. When given, it must resolve in the repository. |
-| `--search-depth` | `-p` | `2` | How many directory levels to descend when locating the schematic file. Must be a non-negative integer. |
-| `--search-directory` | `-d` | `.` | Root directory for the schematic file lookup. Must be a path tracked in the repository. |
+| `--search-depth` | `-p` | `2` | How many directory levels to descend when locating the project, schematic, and board files. Must be a non-negative integer. |
+| `--search-directory` | `-d` | `.` | Root directory for the project, schematic, and board file lookup. Must be a path tracked in the repository. |
 | `--verbose` | `-v` | `false` | Show the detail sections below the summary block, instead of the summary alone. |
 
 Behavior of the default invocation: with no `-c2`, `kigit diff` compares the first
@@ -204,33 +204,33 @@ Comparing 'HEAD~3' (9f31c2a, 2026-07-08) → 'working tree'
 ! impact: critical-net-involved, ground-net-involved, value-change
 
 Added Components:
- + C7 (100n) [Device:C] Capacitor_SMD:C_0402
-  * properties: passive
+	+ C7 (100n) [Device:C] Capacitor_SMD:C_0402
+		* properties: passive
 
 Changed Components:
- R4 (4.7k):
-  * impact: value-change
-  * value: 10k → 4.7k
+	R4 (4.7k):
+		* impact: value-change
+		* value: 10k → 4.7k
 
 Renamed Components:
- R42 -> R14 (32k)
+	R42 -> R14 (32k)
 
 Net Structure Changes:
- Net split: '+3.3V' (removed) → 'GND' (3 pins, new), 'Net-(U1-ADJ)' (3 pins, new)
-  * impact: critical-net-involved, ground-net-involved
-  '+3.3V' → 'GND':
-   • U1 pin 4 (GND, power_in)
-   • U1 pin 5 (~{SHDN}, input)
-   • U2 pin 1 (GND, power_in)
-  '+3.3V' → 'Net-(U1-ADJ)':
-   • R14 pin 2 (passive)
-   • R4 pin 2 (passive)
-   • U1 pin 2 (ADJ, input)
+	Net split: '+3.3V' (removed) → 'GND' (3 pins, new), 'Net-(U1-ADJ)' (3 pins, new)
+		* impact: critical-net-involved, ground-net-involved
+		'+3.3V' → 'GND':
+			• U1 pin 4 (GND, power_in)
+			• U1 pin 5 (~{SHDN}, input)
+			• U2 pin 1 (GND, power_in)
+		'+3.3V' → 'Net-(U1-ADJ)':
+			• R14 pin 2 (passive)
+			• R4 pin 2 (passive)
+			• U1 pin 2 (ADJ, input)
 
 Added Nets:
- Net 'Net-(U1-ADJ)':
-  + C7 pin 1 (passive)
-  (3 nodes arrived from other nets — see 'Net Structure Changes')
+	Net 'Net-(U1-ADJ)':
+		+ C7 pin 1 (passive)
+		(3 nodes arrived from other nets — see 'Net Structure Changes')
 ```
 
 ### The first line: what is compared with what
@@ -247,7 +247,7 @@ read newer → older, so you don't misread it: `+ added` in such an output means
 The first block answers, at a glance, how much changed and how much it matters:
 
 - one counter line per area — components, nets, and (when the project has a board
-  file) placement;
+  file) placement and board-level stats;
 - one `! impact:` line collecting **every** impact tag found anywhere in the diff,
   ordered most-serious-first: changes involving ground, supply, or otherwise critical
   nets lead; paperwork like documentation edits comes last.
@@ -325,6 +325,25 @@ Board:
  ~ components: 42 → 45 (+3)
  ~ board area: 1200.0 mm² → 1180.0 mm² (-20 mm²)
 ```
+
+### The board summary
+
+When both states have a board file, the detail view ends with a compact board-level
+section — the numbers a fab house asks about:
+
+```text
+Board:
+	~ components: 42 → 43 (+1)
+	~ front copper area: 812.5 mm² → 818.75 mm² (+6.25 mm²)
+	~ drill holes: 96 → 102 (+6)
+```
+
+Only fields that actually changed are shown, each with its signed delta — board area
+and back copper area were identical here, so they are suppressed. A field missing
+from one of the two exports is not comparable and is left out rather than reported
+as a change. In the summary block all of this appears as one counter
+(`~ 3 board stats changed`), and these numbers are context, not verdicts: they raise
+no impact tags.
 
 ### When nothing meaningful changed
 
