@@ -1,10 +1,22 @@
 # Changelog
 
-All notable changes to `kigit` are documented here. This project is pre-1.0; while the
-version stays below `0.1`, interfaces may change between releases when there is a good
-reason, and every such change is listed under **Changed** with its migration.
+All notable changes to `kigit` are documented here.
 
-## [0.0.8]
+From 1.0 this project follows [semantic versioning](https://semver.org/). The
+command-line interface and the meaning of the output are the public contract: 1.x
+releases may add to them, but anything that changes what an existing invocation does
+waits for 2.0. The Python modules are internal and carry no such promise.
+
+## [1.0.0]
+
+> Packagers: `uv.lock` pins the project's own version, so run `uv lock` after taking
+> this release to bring it in step with `pyproject.toml`.
+
+First stable release. Everything below shipped in the 0.0.8 development series and is
+listed here in full, because 0.0.8 was never released on its own.
+
+The `--verbose` change under **Changed** is the last interface break; it is what 1.0
+is drawing a line under.
 
 ### Changed
 
@@ -64,6 +76,9 @@ reason, and every such change is listed under **Changed** with its migration.
   run that was killed.
 - Two components exchanging reference designators in one commit no longer collapse
   onto the same designator in auto-generated net names.
+- Running `kigit` outside a git repository now says so, instead of reporting
+  *"Commit HEAD doesn't exist in this repository"* and sending you after the wrong
+  problem.
 - A change to a custom field is classified by what the field means. `LCSC`, `MPN` and
   distributor part numbers are `sourcing-change`; `metadata-change` is now documented
   as the fallback for fields `kigit` does not recognise. (No behaviour change; the
@@ -91,7 +106,7 @@ results from earlier runs.
   stubbed `kicad-cli`; `pytest -m integration`.
 - Golden files for all three detail levels, regenerated with
   `python -m tests.regenerate_output_goldens`.
-- `ruff` is configured with its default rule set, which this codebase passes.
+- `ruff` is configured with its default rule set, and the codebase passes it.
   Import sorting is deliberately left off; it flags around two dozen files, and is a
   follow-up of its own (`ruff check --select I --fix`). **`uv.lock` needs regenerating
   with `uv lock` before `uv run ruff check` will work.**

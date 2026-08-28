@@ -1,6 +1,6 @@
 # ADR 001 — What evidence a component rename requires
 
-**Status:** accepted, 0.0.8
+**Status:** accepted, shipped in 1.0
 **Context:** lead developer feedback on 0.0.7
 
 ## The report

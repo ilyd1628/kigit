@@ -23,10 +23,14 @@ re-ordering, and tool-generated metadata, so it tells you *that* a file changed 
 electrical terms instead: which components changed, and which nets were added,
 removed, renamed, or rewired.
 
-> **Status: early preview (0.0.7).** This is an early public release. It focuses on
-> schematic components, the netlist, board placement, and a board-level statistics
-> summary, and intentionally does a small set of things well. Interfaces and output may change in future versions. Bug
-> reports and feedback are very welcome.
+> **Status: stable (1.0).** `kigit` covers schematic components, the netlist, board
+> placement, and a board-level statistics summary, and intentionally does a small set
+> of things well rather than a large set adequately. The command-line interface and
+> the meaning of the output are now stable: within 1.x they will only be extended, and
+> anything that would change what an existing invocation does waits for 2.0. PCB
+> routing is deliberately still out of scope — see
+> [What it does not do](#what-it-does-not-do). Bug reports and feedback are very
+> welcome.
 
 ---
 
@@ -78,16 +82,25 @@ count. Only fields that actually changed are shown (zero-difference fields are
 suppressed), and a field that's missing from one of the two exports is treated as
 unchanged rather than reported as a spurious change.
 
-### Not in scope yet
+### What it does not do
 
-To set expectations for 0.0.7, the following are **not** analyzed yet and are planned
-for later releases:
+`kigit` reports on the schematic, the netlist and the board's placement and summary
+statistics. It does **not** analyze:
 
-- full **PCB routing** (`.kicad_pcb`) — copper, traces, and zones (component
-  **placement** — position, rotation, and side — is covered, and a board-level
-  **statistics summary** is available; see above),
-- changes to **project settings** files (`.kicad_pro`, `.kicad_prl`),
-- hierarchical-sheet-aware grouping of changes.
+- **PCB routing** — copper pours, traces and zones. Component *placement* (position,
+  rotation, side) and the board *statistics summary* are covered; the routing itself
+  is not, so a re-route with no placement change shows up only as a shift in the
+  board summary numbers.
+- **Project settings** files (`.kicad_pro`, `.kicad_prl`) as changes in their own
+  right. The `.kicad_pro` is read, because net classes live there and they affect the
+  netlist, but an edit to it is reported through its effect on the netlist rather than
+  as a settings diff.
+- **Hierarchical-sheet-aware grouping.** Changes on sub-sheets are reported, but flat,
+  not grouped by the sheet they came from.
+
+These are candidates for later 1.x releases. None of them is a silent gap: a change
+`kigit` cannot interpret still shows up in `git status`, and the board summary moves
+when the copper does.
 
 ---
 
@@ -96,7 +109,9 @@ for later releases:
 `kigit` orchestrates the tools you already use; it does not reimplement them.
 
 - **Python** 3.10 or newer.
-- **Git**, available on your `PATH`.
+- **Git**, available on your `PATH`. 2.25 or newer lets `kigit` check out only the
+  project directory rather than the whole repository; older versions work, just more
+  slowly.
 - **KiCad 10.x**, with the bundled **`kicad-cli`** available on your `PATH`.
   (`kicad-cli` ships with the standard KiCad installation on Windows, Linux, and macOS.)
 
@@ -188,6 +203,12 @@ downstream error:
 
 Verifies that all required dependencies (Git and `kicad-cli`) are present on the system
 and reports any that are missing.
+
+### `kigit cache clear`
+
+Deletes every cached `kicad-cli` export for this repository. Cached exports are
+addressed by content and cannot go stale on their own, so this is only needed to
+measure a cold run or to reclaim the space. See [Speed](#speed).
 
 ### `kigit version`
 
@@ -292,8 +313,9 @@ Any field is reported this way, whether it is one KiCad knows about (`value`,
 `footprint`, `datasheet`) or one your team invented (`LCSC`, `MPN`, `Tolerance`,
 `dnp`). A field that was added or cleared shows `∅` on the side where it was absent.
 
-> **Changed from 0.0.7.** `--verbose` used to mean what `-vv` now means. If you have
+> **If you used 0.0.7,** `--verbose` used to mean what `-vv` now means. If you have
 > `kigit diff --verbose` in a script and want the pin-level output, make it `-vv`.
+> This was the last such change; from 1.0 the flags are stable.
 
 ### Net structure changes: splits, merges, and moves
 
@@ -565,6 +587,10 @@ Windows than on Linux.
 
 You may wish to add `kigit-log/`, `.kigit_temp/`, `.kigit_netlist_temp/`, and
 `.kigit_stats_temp/` to your `.gitignore`.
+
+Cached exports are kept separately, under your repository's `.git/` directory, so they
+never appear in `git status` and need no `.gitignore` entry. `kigit cache clear`
+empties them.
 
 ---
 
