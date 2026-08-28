@@ -68,7 +68,7 @@ wheels = [
 
 [[package]]
 name = "kigit"
-version = "0.0.8"
+version = "1.0.0"
 source = { editable = "." }
 dependencies = [
     { name = "typer" },
