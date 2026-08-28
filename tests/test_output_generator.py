@@ -18,6 +18,8 @@ from kigit.output_generator import (
     _format_node,
     generate_board_stats_output,
     generate_changed_section,
+    generate_flow_section,
+    generate_header,
     generate_net_section,
     generate_output,
     generate_placement_output,
@@ -33,13 +35,23 @@ from kigit.schematics_diff import (
     NetDiff,
     NetlistDiff,
     NetRename,
+    NetStructureChange,
+    NodeFlow,
     SchematicDiff,
     diff_components,
     diff_netlists,
     diff_placements,
 )
 from kigit.constants import POSITION_DELTA_MM, ROTATION_DELTA_DEG
-from kigit.schematics_parser import Component, ConnectivityIndex, Net, Node, Placement
+from kigit.git_operations import DiffHeader, RefInfo
+from kigit.schematics_parser import (
+    Component,
+    ConnectivityIndex,
+    Net,
+    Netlist,
+    Node,
+    Placement,
+)
 
 from strategies import nodes
 
@@ -427,9 +439,6 @@ def test_project_output_empty_when_no_placement_and_no_other_changes():
 
 # --- comparison header --------------------------------------------------------
 
-from kigit.git_operations import DiffHeader, RefInfo
-from kigit.output_generator import generate_header
-
 
 def test_header_shows_base_arrow_target_with_metadata():
     """The header spells out base -> target with short SHAs and dates."""
@@ -506,10 +515,6 @@ def test_project_output_without_header_is_unchanged():
 
 
 # --- net structure changes (flows) ---------------------------------------------
-
-from kigit.schematics_diff import NetStructureChange, NodeFlow
-from kigit.output_generator import generate_flow_section
-from kigit.schematics_parser import Netlist
 
 
 def _flow_node(ref, pin, pin_function=None, pintype="passive"):

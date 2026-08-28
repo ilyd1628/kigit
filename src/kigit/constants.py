@@ -43,6 +43,7 @@ STATUS_MESSAGES = {
     "NO_SCHEMATICS_FILE_FOUND_MESSAGE": "No schematics file (.kicad_sch) has been found with the current parameters. Try adjusting the search depth if the file is nested.\nRoot path used: '{search_directory}'",
     "NO_BOARD_FILE_FOUND_MESSAGE": "No board file (.kicad_pcb) has been found with the current parameters. Try adjusting the search depth if the file is nested.\nRoot path used: '{search_directory}'",
     "GENERAL_EXCEPTION_MESSAGE": "App has exited with an exception. See the '{log_dir}' folder for app logs.",
+    "NOT_A_REPOSITORY_MESSAGE": "This directory isn't inside a Git repository. kigit compares committed states, so run it from within your project's repository.",
     "GIT_NOT_FOUND_MESSAGE": "Couldn't find Git on your system. Git is required for this tool to work.",
     "KICAD_NOT_FOUND_MESSAGE": "Couldn't find KiCad on your system. KiCad is required for this tool to work.",
     "MULTIPLE_PROJECTS_MESSAGE": "Found more than one KiCad project; using '{chosen}'.\nAlso found: {others}\nUse --search-directory to pick a different one.",

@@ -325,6 +325,24 @@ def add_worktree_detached(
     return temp_worktree
 
 
+def in_repository(root_path: Path = Path(".")) -> bool:
+    """Whether the working directory is inside a git repository at all.
+
+    Asked before anything else, because every other question kigit asks git assumes
+    the answer is yes: without it, "not a repository" surfaces as the much less
+    helpful "commit HEAD doesn't exist in this repository".
+    """
+    try:
+        result = subprocess.run(
+            ["git", "rev-parse", "--git-dir"],
+            cwd=root_path.as_posix(),
+            capture_output=True,
+        )
+        return result.returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
 def commit_exists_in_repo(ref: str, root_path: Path = Path(".")) -> bool:
     try:
         result = subprocess.run(

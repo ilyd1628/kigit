@@ -3,13 +3,16 @@
 # Licensed under the MIT License.
 # See the LICENSE file in the project root for full license information.
 
+from dataclasses import replace
+
 import pytest
 from hypothesis import assume, given
 from hypothesis import strategies as st
 from strategies import nodes, single_nets
 
+from kigit.constants import POSITION_DELTA_MM, ROTATION_DELTA_DEG
 from kigit.schematics_diff import get_net_changes
-from kigit.schematics_parser import Net, Node
+from kigit.schematics_parser import Net, Node, Placement
 from kigit.semantic_categorization import (
     HIGH_SPEED_KEYWORDS,
     _is_critical_net,
@@ -18,6 +21,9 @@ from kigit.semantic_categorization import (
     classify_component_change_impact,
     classify_net_flow_impact,
     classify_net_properties,
+    classify_placement_change_impact,
+    placement_distance_mm,
+    rotation_delta_deg,
 )
 
 PROPERTY_TAGS = {
@@ -430,16 +436,6 @@ def test_no_changes_yields_no_tags():
 
 
 # --- placement classification -------------------------------------------------
-
-from dataclasses import replace
-
-from kigit.schematics_parser import Placement
-from kigit.semantic_categorization import (
-    classify_placement_change_impact,
-    placement_distance_mm,
-    rotation_delta_deg,
-)
-from kigit.constants import POSITION_DELTA_MM, ROTATION_DELTA_DEG
 
 
 def _place(**over) -> Placement:

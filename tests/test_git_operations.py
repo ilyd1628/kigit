@@ -235,3 +235,22 @@ def test_remove_worktree_reports_gits_actual_error(monkeypatch):
     monkeypatch.setattr(git_operations, "_git", boom)
     with pytest.raises(Exception, match="not a working tree"):
         git_operations.remove_worktree(Path("."), Path(".kigit_temp/x"))
+
+
+def test_in_repository_is_true_inside_one(tmp_path, monkeypatch):
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    monkeypatch.chdir(tmp_path)
+    assert git_operations.in_repository() is True
+
+
+def test_in_repository_is_false_outside_one(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    assert git_operations.in_repository() is False
+
+
+def test_in_repository_is_false_when_git_is_missing(monkeypatch):
+    def boom(*a, **k):
+        raise FileNotFoundError("git")
+
+    monkeypatch.setattr(git_operations.subprocess, "run", boom)
+    assert git_operations.in_repository() is False

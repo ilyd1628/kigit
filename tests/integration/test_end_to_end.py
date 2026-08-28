@@ -23,6 +23,16 @@ def _text(result) -> str:
     return _ANSI.sub("", result.output)
 
 
+def _flat(result) -> str:
+    """Output with rich's box drawing and line wrapping flattened away.
+
+    Typer renders errors inside a bordered panel wrapped to the terminal width, so a
+    message long enough to be useful is never on one line.
+    """
+    stripped = _text(result).replace("\u2502", " ")
+    return " ".join(stripped.split())
+
+
 # --- the happy path ---------------------------------------------------------------
 
 
@@ -295,4 +305,20 @@ def test_a_search_directory_outside_the_repository_is_rejected(
     result = run("diff", "-d", "no/such/place")
 
     assert result.exit_code != 0
+    assert fake_kicad_cli.exports() == []
+
+
+def test_running_outside_a_repository_says_so(tmp_path, fake_kicad_cli, run, monkeypatch):
+    """The first thing a new user does wrong.
+
+    Every other question kigit asks git assumes it is in a repository, so without an
+    explicit check this surfaced as "Commit HEAD doesn't exist in this repository",
+    which sends people looking for the wrong problem.
+    """
+    monkeypatch.chdir(tmp_path)
+
+    result = run("diff")
+
+    assert result.exit_code != 0
+    assert "isn't inside a Git repository" in _flat(result)
     assert fake_kicad_cli.exports() == []

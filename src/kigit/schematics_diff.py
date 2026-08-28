@@ -462,8 +462,9 @@ def compare_node_lists(
 ) -> dict:
     """Compares node tuples and returns a dictonary with added, removed and changed."""
 
-    # Assuming n.ref, n.pin can uniquely identify a node.
-    # TODO: Might change later if criteria isn't enough
+    # (ref, pin) identifies a node uniquely: a netlist places each component pin on
+    # exactly one net, and the pins of a multi-unit part are numbered across the whole
+    # part rather than per unit, so its units cannot collide with each other either.
 
     old_dict = {(n.ref, n.pin): n for n in old_nodes}
     new_dict = {(n.ref, n.pin): n for n in new_nodes}

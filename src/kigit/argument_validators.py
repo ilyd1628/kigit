@@ -8,7 +8,12 @@ import shutil
 import typer
 from typer import Context
 from pathlib import Path
-from kigit.git_operations import commit_exists_in_repo, path_exists_in_repo
+from kigit.constants import STATUS_MESSAGES
+from kigit.git_operations import (
+    commit_exists_in_repo,
+    in_repository,
+    path_exists_in_repo,
+)
 
 
 def commit_ref_callback(ctx: Context, value: str):
@@ -17,6 +22,11 @@ def commit_ref_callback(ctx: Context, value: str):
 
     if shutil.which("git") is None:
         return value
+
+    # The first ref is validated on every run, so this is where "you are not in a
+    # repository" is cheapest to notice and least confusing to report.
+    if not in_repository():
+        raise typer.BadParameter(STATUS_MESSAGES["NOT_A_REPOSITORY_MESSAGE"])
 
     if not commit_exists_in_repo(value):
         raise typer.BadParameter(f"Commit {value} doesn't exist in this repository.")
