@@ -25,3 +25,7 @@ dev = [
 [tool.pytest.ini_options]
 pythonpath = ["tests"]
 testpaths = ["tests"]
+markers = [
+    "integration: end-to-end runs of the real CLI against a real git repository",
+    "requires_kicad: needs a genuine kicad-cli install; skipped when absent",
+]
