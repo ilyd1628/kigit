@@ -6,7 +6,20 @@
 SCHEMATICS_FILE_EXTENSION = ".kicad_sch"
 PROJECT_FILE_EXTENSION = ".kicad_pro"
 PCB_FILE_EXTENSION = ".kicad_pcb"
-IGNORED_LOOKUP_PATHS = [".git", ".history", "kigit-log"]
+# Directory names never descended into when looking for a project. kigit's own
+# temporary directories are on the list because a run that was killed leaves a
+# checkout of the project behind, and finding *that* copy instead of the real one
+# is a bug whose symptom is a diff that inexplicably reports nothing.
+IGNORED_LOOKUP_PATHS = frozenset(
+    {
+        ".git",
+        ".history",
+        "kigit-log",
+        ".kigit_temp",
+        ".kigit_netlist_temp",
+        ".kigit_stats_temp",
+    }
+)
 NETLIST_TEMP_DIR = ".kigit_netlist_temp"
 STATS_TEMP_DIR = ".kigit_stats_temp"
 SUBDIR_FOR_DIFFS = ".kigit_temp"
@@ -18,7 +31,6 @@ CACHE_DIR_NAME = "kigit-cache"
 MAX_CACHE_ENTRIES = 50
 # Default cap on concurrent kicad-cli invocations.
 MAX_EXPORT_WORKERS = 4
-REF_SCH_FILENAME = "schematic.kicad_sch"
 POSITION_DELTA_MM = 0.01
 ROTATION_DELTA_DEG = 0.01
 MAX_CLUSTER_NETS_FOR_NARRATIVE = 6
@@ -33,6 +45,7 @@ STATUS_MESSAGES = {
     "GENERAL_EXCEPTION_MESSAGE": "App has exited with an exception. See the '{log_dir}' folder for app logs.",
     "GIT_NOT_FOUND_MESSAGE": "Couldn't find Git on your system. Git is required for this tool to work.",
     "KICAD_NOT_FOUND_MESSAGE": "Couldn't find KiCad on your system. KiCad is required for this tool to work.",
+    "MULTIPLE_PROJECTS_MESSAGE": "Found more than one KiCad project; using '{chosen}'.\nAlso found: {others}\nUse --search-directory to pick a different one.",
     "NO_CHANGES_TO_SHOW_MESSAGE": "No semantically meaningful changes to show.\n\n (Hint: only added, removed, changed and renamed items are shown (i.e. code changes are discarded.))",
 }
 

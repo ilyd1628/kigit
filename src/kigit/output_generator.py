@@ -69,7 +69,7 @@ def _format_ref_info(info: RefInfo) -> str:
     return f"'{info.label}' ({', '.join(details)})" if details else f"'{info.label}'"
 
 
-def generate_header(header: Optional[DiffHeader], verbose: bool) -> str:
+def generate_header(header: Optional[DiffHeader]) -> str:
     """One-line comparison anchor: which state is the base, which is the target.
 
     Arrows everywhere in the diff read base -> target, so the header spells that
@@ -1184,7 +1184,7 @@ def generate_project_output(
     board_changes = _board_stats_has_changes(project_diff.board_stats)
 
     parts = []
-    header_text = generate_header(header, detail)
+    header_text = generate_header(header)
     if header_text:
         parts.append(header_text)
 

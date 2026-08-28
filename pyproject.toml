@@ -1,13 +1,13 @@
 [project]
 name = "kigit"
-version = "0.0.7"
+version = "0.0.8"
 description = "KiCad-semantics aware git diff and git status CLI tool"
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [
     "typer>=0.25.1",
 ]
-authors = []
+authors = [{ name = "RUB-SELAB-2026 group 1" }]
 
 [project.scripts]
 kigit = "kigit.cli:app"
@@ -20,7 +20,21 @@ build-backend = "uv_build"
 dev = [
     "hypothesis>=6.153.2",
     "pytest>=9.0.3",
+    "ruff>=0.14.0",
 ]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+# Deliberately small: pyflakes for real errors, a subset of pycodestyle, and import
+# sorting. A large rule set on an existing codebase produces a wall of findings that
+# nobody reads, and the point here is a gate that stays green.
+select = ["E", "F", "I"]
+# Long lines are the one thing the formatter and the existing prose-heavy docstrings
+# disagree about; `ruff format` owns line breaking.
+ignore = ["E501"]
 
 [tool.pytest.ini_options]
 pythonpath = ["tests"]

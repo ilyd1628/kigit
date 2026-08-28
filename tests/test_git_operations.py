@@ -9,49 +9,6 @@ from pathlib import Path
 import pytest
 
 from kigit import git_operations
-from kigit.constants import REF_SCH_FILENAME, SUBDIR_FOR_DIFFS
-
-
-def test_writes_content_and_returns_temp_path(tmp_path, monkeypatch):
-    """Tests if written content returns a temporary path."""
-    monkeypatch.chdir(tmp_path)
-    content = "(kicad_sch (version 20250101))"
-
-    def fake_run(cmd, **kwargs):
-        return subprocess.CompletedProcess(cmd, 0, stdout=content, stderr="")
-
-    monkeypatch.setattr(git_operations.subprocess, "run", fake_run)
-    out = git_operations.get_reference_file("HEAD", Path("hw/board.kicad_sch"))
-    assert out == Path(SUBDIR_FOR_DIFFS) / REF_SCH_FILENAME
-    assert out.read_text(encoding="utf-8") == content
-
-
-def test_builds_git_show_ref_colon_path(tmp_path, monkeypatch):
-    """Tests if the git reference file gets shown with the right path."""
-    # For cross platform
-    monkeypatch.chdir(tmp_path)
-    captured = {}
-
-    def fake_run(cmd, **kwargs):
-        captured["cmd"] = cmd
-        return subprocess.CompletedProcess(cmd, 0, stdout="x", stderr="")
-
-    monkeypatch.setattr(git_operations.subprocess, "run", fake_run)
-    git_operations.get_reference_file("abc123", Path("hw/board.kicad_sch"))
-    assert captured["cmd"][:2] == ["git", "show"]
-    assert captured["cmd"][2] == "abc123:./hw/board.kicad_sch"
-
-
-def test_failure_is_wrapped_with_ref_and_stderr(tmp_path, monkeypatch):
-    """Tests if a failure is shown with reference and standard error."""
-    monkeypatch.chdir(tmp_path)
-
-    def fake_run(cmd, **kwargs):
-        raise subprocess.CalledProcessError(128, cmd, stderr="fatal: invalid object")
-
-    monkeypatch.setattr(git_operations.subprocess, "run", fake_run)
-    with pytest.raises(RuntimeError, match="badref"):
-        git_operations.get_reference_file("badref", Path("board.kicad_sch"))
 
 
 # --- describe_ref / is_ancestor / build_diff_header ---------------------------
@@ -175,3 +132,106 @@ def test_build_diff_header_same_commit_is_not_reverse(monkeypatch):
 
     header = git_operations.build_diff_header("HEAD", "HEAD~0")
     assert header.reverse_chronological is False
+
+
+# --- new plumbing: version, tree listing, worktree naming ---------------------
+
+
+def test_git_version_parses_a_tuple(monkeypatch):
+    monkeypatch.setattr(
+        git_operations,
+        "_git",
+        lambda *a, **k: subprocess.CompletedProcess([], 0, stdout="git version 2.43.0"),
+    )
+    assert git_operations.git_version() == (2, 43, 0)
+
+
+def test_git_version_is_empty_when_git_is_missing(monkeypatch):
+    def boom(*a, **k):
+        raise FileNotFoundError("git")
+
+    monkeypatch.setattr(git_operations, "_git", boom)
+    assert git_operations.git_version() == ()
+
+
+def test_list_tree_maps_paths_to_blob_shas(monkeypatch):
+    output = (
+        "100644 blob aaa1\thw/board.kicad_sch\n"
+        "100644 blob bbb2\thw/board.kicad_pcb\n"
+        "040000 tree ccc3\thw/nested\n"
+    )
+    monkeypatch.setattr(
+        git_operations,
+        "_git",
+        lambda *a, **k: subprocess.CompletedProcess([], 0, stdout=output),
+    )
+
+    assert git_operations.list_tree("HEAD", "hw") == {
+        "hw/board.kicad_sch": "aaa1",
+        "hw/board.kicad_pcb": "bbb2",
+    }
+
+
+def test_list_tree_is_empty_when_git_fails(monkeypatch):
+    def boom(*a, **k):
+        raise subprocess.SubprocessError()
+
+    monkeypatch.setattr(git_operations, "_git", boom)
+    assert git_operations.list_tree("HEAD", "hw") == {}
+
+
+def test_hash_files_skips_paths_that_are_not_there(tmp_path, monkeypatch):
+    """A tracked file deleted in the working tree drops out of the snapshot, which
+    is itself the difference."""
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "present.txt").write_text("x", encoding="utf-8")
+
+    captured = {}
+
+    def fake_git(args, *a, **k):
+        captured["args"] = args
+        return subprocess.CompletedProcess([], 0, stdout="deadbeef\n")
+
+    monkeypatch.setattr(git_operations, "_git", fake_git)
+    result = git_operations.hash_files(["present.txt", "gone.txt"])
+
+    assert result == {"present.txt": "deadbeef"}
+    assert "gone.txt" not in captured["args"]
+
+
+def test_worktree_paths_are_named_by_commit_not_by_ref(monkeypatch):
+    """A ref is not necessarily a legal path component; 'origin/main' would nest a
+    directory and cleanup would have to rebuild the same string to find it again."""
+    monkeypatch.setattr(git_operations, "resolve_commit", lambda ref, root=None: "a" * 40)
+
+    path = git_operations.worktree_path_for("origin/main")
+
+    assert path.name == "a" * 40
+    assert "/" not in path.name
+
+
+def test_list_worktrees_reads_the_porcelain_format(monkeypatch):
+    output = "worktree /repo\nHEAD abc\n\nworktree /repo/.kigit_temp/aaa\ndetached\n"
+    monkeypatch.setattr(
+        git_operations,
+        "_git",
+        lambda *a, **k: subprocess.CompletedProcess([], 0, stdout=output),
+    )
+
+    assert git_operations.list_worktrees() == [
+        Path("/repo"),
+        Path("/repo/.kigit_temp/aaa"),
+    ]
+
+
+def test_remove_worktree_reports_gits_actual_error(monkeypatch):
+    """0.0.7 ran git without capturing, so this message said 'None' and git's real
+    error went straight to the user's terminal unformatted."""
+    def boom(*a, **k):
+        raise subprocess.CalledProcessError(
+            1, ["git"], stderr="fatal: not a working tree"
+        )
+
+    monkeypatch.setattr(git_operations, "_git", boom)
+    with pytest.raises(Exception, match="not a working tree"):
+        git_operations.remove_worktree(Path("."), Path(".kigit_temp/x"))

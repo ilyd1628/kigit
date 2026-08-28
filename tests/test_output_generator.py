@@ -440,7 +440,7 @@ def test_header_shows_base_arrow_target_with_metadata():
         old=RefInfo(label="HEAD", short_sha="c34c650", when="2026-07-12"),
         new=RefInfo(label="HEAD~5", short_sha="df28a37", when="2026-06-27"),
     )
-    out = _strip_ansi(generate_header(header, Detail.FULL))
+    out = _strip_ansi(generate_header(header))
     assert (
         "Comparing 'HEAD' (c34c650, 2026-07-12) → 'HEAD~5' (df28a37, 2026-06-27)"
         in out
@@ -454,7 +454,7 @@ def test_header_flags_reverse_chronological_comparison():
         new=RefInfo(label="HEAD~5", short_sha="bbb2222"),
         reverse_chronological=True,
     )
-    out = _strip_ansi(generate_header(header, Detail.SUMMARY))
+    out = _strip_ansi(generate_header(header))
     assert "reverse-chronological" in out
     assert "'HEAD~5' is an ancestor of 'HEAD'" in out
     assert "newer → older" in out
@@ -462,7 +462,7 @@ def test_header_flags_reverse_chronological_comparison():
 
 def test_header_without_reverse_flag_has_no_note():
     header = DiffHeader(old=RefInfo(label="HEAD"), new=RefInfo(label="working tree"))
-    out = _strip_ansi(generate_header(header, Detail.SUMMARY))
+    out = _strip_ansi(generate_header(header))
     assert "reverse-chronological" not in out
 
 
@@ -472,14 +472,14 @@ def test_header_for_working_tree_has_no_metadata_parenthetical():
         old=RefInfo(label="HEAD", short_sha="aaa1111", when="2026-07-12"),
         new=RefInfo(label="working tree"),
     )
-    out = _strip_ansi(generate_header(header, Detail.SUMMARY))
+    out = _strip_ansi(generate_header(header))
     assert "→ 'working tree'" in out
     assert "'working tree' (" not in out
 
 
 def test_generate_header_none_is_blank():
-    assert generate_header(None, Detail.FULL) == ""
-    assert generate_header(None, Detail.SUMMARY) == ""
+    assert generate_header(None) == ""
+    assert generate_header(None) == ""
 
 
 def test_project_output_prepends_header_even_without_changes():

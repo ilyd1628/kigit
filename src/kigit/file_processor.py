@@ -18,7 +18,7 @@ from pathlib import Path
 
 from kigit import timing
 from kigit.board_parser import parse_kicad_stats
-from kigit.board_stats_diff import BoardStatsDiff, _EMPTY_BOARD_STATS_DIFF, diff_board_stats
+from kigit.board_stats_diff import _EMPTY_BOARD_STATS_DIFF, diff_board_stats
 from kigit.constants import POSITION_DELTA_MM, ROTATION_DELTA_DEG
 from kigit.export_cache import ExportCache
 from kigit.extractor import ExportJob, run_exports
@@ -35,7 +35,6 @@ from kigit.schematics_diff import (
     _EMPTY_NETLIST_DIFF,
     _EMPTY_PLACEMENT_DIFF,
     _EMPTY_SCHEMATIC_DIFF,
-    PlacementDiff,
     diff_components,
     diff_netlists,
     diff_placements,

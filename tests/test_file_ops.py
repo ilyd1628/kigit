@@ -106,3 +106,77 @@ def test_cleanup_is_safe_when_nothing_to_remove(tmp_path, monkeypatch):
     """Tests if the clean up is safe when there is nothing to remove."""
     monkeypatch.chdir(tmp_path)
     cleanup_temp_data()
+
+
+# --- discovery hazards fixed in 0.0.8 ---------------------------------------------
+
+
+def test_a_stale_temp_checkout_does_not_shadow_the_real_project(tmp_path, monkeypatch):
+    """A run that was killed leaves a checkout of the project in .kigit_temp.
+
+    0.0.7 did not exclude it, so the next run could find that copy instead of the
+    real one - and which won depended on the order the filesystem returned entries,
+    making the failure machine-specific.
+    """
+    monkeypatch.chdir(tmp_path)
+    for name in ("board.kicad_pro", "board.kicad_sch"):
+        (tmp_path / name).write_text("real", encoding="utf-8")
+
+    stale = tmp_path / SUBDIR_FOR_DIFFS / "abcdef"
+    stale.mkdir(parents=True)
+    for name in ("board.kicad_pro", "board.kicad_sch"):
+        (stale / name).write_text("stale", encoding="utf-8")
+
+    found = find_project_files(Path("."), depth=3)
+
+    assert found["SCH"].read_text(encoding="utf-8") == "real"
+
+
+def test_nested_ignored_directories_are_skipped(tmp_path, monkeypatch):
+    """0.0.7 matched the ignore list against a path prefix, so it only ever caught
+    these at the top level."""
+    monkeypatch.chdir(tmp_path)
+    buried = tmp_path / "vendor" / ".git" / "modules"
+    buried.mkdir(parents=True)
+    (buried / "board.kicad_pro").write_text("x", encoding="utf-8")
+
+    assert find_project_files(Path("."), depth=4) is None
+
+
+def test_discovery_is_deterministic(tmp_path, monkeypatch):
+    """Two equally valid candidates must not resolve differently run to run."""
+    monkeypatch.chdir(tmp_path)
+    for name in ("beta", "alpha"):
+        directory = tmp_path / name
+        directory.mkdir()
+        (directory / f"{name}.kicad_pro").write_text("x", encoding="utf-8")
+        (directory / f"{name}.kicad_sch").write_text("x", encoding="utf-8")
+
+    chosen = {find_project_files(Path("."), depth=2)["PRO"] for _ in range(5)}
+
+    assert len(chosen) == 1
+    assert next(iter(chosen)).stem == "alpha"
+
+
+def test_more_than_one_project_is_reported(tmp_path, monkeypatch, capsys):
+    """Silently picking one of several is how an afternoon disappears."""
+    monkeypatch.chdir(tmp_path)
+    for name in ("alpha", "beta"):
+        directory = tmp_path / name
+        directory.mkdir()
+        (directory / f"{name}.kicad_pro").write_text("x", encoding="utf-8")
+        (directory / f"{name}.kicad_sch").write_text("x", encoding="utf-8")
+
+    find_project_files(Path("."), depth=2)
+
+    assert "more than one KiCad project" in capsys.readouterr().out
+
+
+def test_a_single_project_is_not_reported(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "board.kicad_pro").write_text("x", encoding="utf-8")
+    (tmp_path / "board.kicad_sch").write_text("x", encoding="utf-8")
+
+    find_project_files(Path("."), depth=2)
+
+    assert capsys.readouterr().out == ""

@@ -215,10 +215,19 @@ _is_unconnected = is_unconnected
 
 
 def _apply_ref_renames_to_net_name(name: str, rename_map: dict) -> str:
-    """Rewrite a KiCad auto-generated net name that embeds a renamed component ref."""
-    for old_ref, new_ref in rename_map.items():
-        name = re.sub(r"\(" + re.escape(old_ref) + r"-", "(" + new_ref + "-", name)
-    return name
+    """Rewrite a KiCad auto-generated net name that embeds a renamed component ref.
+
+    One pass over the name, not one pass per rename. Applying the substitutions in
+    sequence lets a later one rewrite what an earlier one produced, so a swap
+    (R1 -> R2 alongside R2 -> R1) would turn both into the same reference.
+    """
+    if not rename_map:
+        return name
+
+    pattern = re.compile(
+        r"\((" + "|".join(re.escape(ref) for ref in sorted(rename_map, key=len, reverse=True)) + r")-"
+    )
+    return pattern.sub(lambda match: "(" + rename_map[match.group(1)] + "-", name)
 
 
 def _apply_ref_renames_to_netlist(netlist: Netlist, rename_map: dict) -> Netlist:

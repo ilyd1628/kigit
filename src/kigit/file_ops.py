@@ -17,80 +17,84 @@ from kigit.constants import (
     STATS_TEMP_DIR,
     SUBDIR_FOR_DIFFS,
 )
+from kigit.constants import STATUS_MESSAGES
 from kigit.git_operations import list_worktrees, remove_worktree
 from kigit.logger import get_logger
+from kigit.message_printer import print_message
 
 
-def _find_first_file(
-    root_path: Path, extension: str, depth: int, stem: str | None = None
-) -> Path | None:
-    """Searches the current directory with the provided depth for the first file that matches the provided extension"""
+def _walk_project_files(root_path: Path, depth: int) -> list:
+    """Every candidate KiCad file under `root_path`, within `depth`, in a stable order.
 
-    # if extension does not start with a "." it will be added prior to the extension.
-    if not extension.startswith("."):
-        extension = "." + extension
+    One walk rather than one per extension. Sorted, because which of two equally valid
+    candidates wins should not depend on the order the filesystem happens to return
+    directory entries in - that turns "which project did it diff?" into a question
+    with a different answer on different machines.
+    """
+    wanted = (PROJECT_FILE_EXTENSION, SCHEMATICS_FILE_EXTENSION, PCB_FILE_EXTENSION)
+    found = []
 
-    # Searches at a certain depth for files.
     for dirpath, dirs, files in walk(root_path):
         current_dir = Path(dirpath).relative_to(root_path)
 
-        current_depth = len(current_dir.parts)
-        if current_depth > depth:
+        if len(current_dir.parts) > depth:
             dirs.clear()
             continue
 
-        dirs[:] = [d for d in dirs if not should_ignore_path(current_dir / d)]
+        dirs[:] = sorted(d for d in dirs if not should_ignore_path(d))
 
-        # returns file that ends with searched extension.
-        if stem is None:
-            for file in files:
-                if file.endswith(extension):
-                    return Path(join(dirpath, file))
-        else:
-            for file in files:
-                if file.endswith(extension) and Path(file).stem == stem:
-                    return Path(join(dirpath, file))
+        for file in sorted(files):
+            if file.endswith(wanted):
+                found.append(Path(join(dirpath, file)))
 
+    return found
+
+
+def _first_match(candidates: list, extension: str, stem: str = None):
+    for path in candidates:
+        if path.name.endswith(extension) and (stem is None or path.stem == stem):
+            return path
     return None
 
 
 def find_project_files(root_path: Path, depth: int) -> dict[str, Path | None] | None:
-    pro_file_path: Path | None = _find_first_file(
-        root_path=root_path, extension=PROJECT_FILE_EXTENSION, depth=depth
-    )
+    candidates = _walk_project_files(root_path, depth)
 
+    pro_file_path = _first_match(candidates, PROJECT_FILE_EXTENSION)
     if pro_file_path is None:
         return None
 
-    sch_file_path: Path | None = _find_first_file(
-        root_path=root_path,
-        extension=SCHEMATICS_FILE_EXTENSION,
-        depth=depth,
-        stem=pro_file_path.stem,
-    )
+    others = [
+        path
+        for path in candidates
+        if path.name.endswith(PROJECT_FILE_EXTENSION) and path != pro_file_path
+    ]
+    if others:
+        # Silently picking one of several projects is how you spend an afternoon
+        # wondering why a change you definitely made is not showing up.
+        print_message(
+            STATUS_MESSAGES["MULTIPLE_PROJECTS_MESSAGE"].format(
+                chosen=pro_file_path,
+                others=", ".join(str(path) for path in others),
+            ),
+            type="Warning",
+        )
 
-    pcb_file_path: Path | None = _find_first_file(
-        root_path=root_path,
-        extension=PCB_FILE_EXTENSION,
-        depth=depth,
-        stem=pro_file_path.stem,
-    )
-
-    return {"PRO": pro_file_path, "SCH": sch_file_path, "PCB": pcb_file_path}
+    return {
+        "PRO": pro_file_path,
+        "SCH": _first_match(candidates, SCHEMATICS_FILE_EXTENSION, pro_file_path.stem),
+        "PCB": _first_match(candidates, PCB_FILE_EXTENSION, pro_file_path.stem),
+    }
 
 
-def should_ignore_path(path: Path) -> bool:
-    """Looks and marks if a path should be ignored."""
-    for ignored in IGNORED_LOOKUP_PATHS:
-        ignored_path = Path(ignored)
-        try:
-            path.relative_to(ignored_path)
-            return True
-        except ValueError:
-            # Not relative, continue
-            pass
+def should_ignore_path(directory_name: str) -> bool:
+    """Whether a directory should be skipped during the project lookup.
 
-    return False
+    Matches on the directory's own name at any depth. Matching on a path prefix, as
+    0.0.7 did, only ever caught these at the top level, so a nested `.git` or a
+    leftover temp directory one level down was walked into.
+    """
+    return directory_name in IGNORED_LOOKUP_PATHS
 
 
 def cleanup_temp_data(project_root: Path = Path(".")):

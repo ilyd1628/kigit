@@ -571,8 +571,28 @@ You may wish to add `kigit-log/`, `.kigit_temp/`, `.kigit_netlist_temp/`, and
 ## Development
 
 The project uses [uv](https://docs.astral.sh/uv/) for packaging, [pytest](https://docs.pytest.org/)
-and [Hypothesis](https://hypothesis.readthedocs.io/) for testing, and
-[Typer](https://typer.tiangolo.com/) for the command-line interface.
+and [Hypothesis](https://hypothesis.readthedocs.io/) for testing,
+[Typer](https://typer.tiangolo.com/) for the command-line interface, and
+[ruff](https://docs.astral.sh/ruff/) for linting and formatting.
+
+```bash
+uv run pytest                                  # everything
+uv run pytest --hypothesis-profile=dev         # fast inner loop
+uv run pytest -m integration                   # end-to-end, with a stubbed kicad-cli
+uv run ruff check && uv run ruff format --check
+```
+
+Integration tests run the real CLI against a throwaway git repository. Only
+`kicad-cli` is faked, by a stub that serves fixtures and records every invocation, so
+they need neither KiCad nor a network. Tests marked `requires_kicad` run against a
+genuine install when there is one and skip otherwise.
+
+Output is covered by golden files under `tests/fixtures/output/`. When you change the
+format deliberately, regenerate them with `python -m tests.regenerate_output_goldens`
+and review the diff of the `.txt` files as part of the change.
+
+Changes are recorded in [CHANGELOG.md](CHANGELOG.md); design decisions with
+consequences live in `docs/adr/`.
 
 ---
 
