@@ -42,7 +42,7 @@ For the schematic in your repository it:
 - compares the two states semantically - components and netlists - ignoring
   text-level noise, and
 - prints a summary that opens with change counts and one impact line, followed (with
-  `--verbose`) by the details.
+  `-v` or `-vv`) by as much detail as you asked for.
 
 For **components** it reports parts that were **added**, **removed**, **changed**
 (value, footprint, sourcing fields, documentation, ...), and **renamed**. A pure
@@ -68,7 +68,7 @@ comparing components by reference designator. It flags parts that were **moved**
 small threshold (`component-moved`), **rotated** (`component-rotated`), or **flipped** to
 the other side of the board (`side-changed`) — manual edits that are easy to miss in a
 text diff but matter for assembly and clearance. Sub-threshold jitter from rounding is
-ignored, and `--verbose` shows the exact position, rotation, and side deltas. Projects
+ignored, and `-vv` shows the exact position, rotation, and side deltas. Projects
 without a board file are unaffected.
 
 When the project also has a PCB (`.kicad_pcb`), `kigit diff` additionally exports a
@@ -135,8 +135,11 @@ kigit diff
 # Compare two commits, branches, or tags:
 kigit diff -c1 main -c2 my-feature-branch
 
-# See full detail instead of a summary:
-kigit diff --verbose
+# See which components, nets and fields changed:
+kigit diff -v
+
+# ... and the pin-by-pin detail underneath:
+kigit diff -vv
 
 # Confirm Git and KiCad are installed and reachable:
 kigit check-health
@@ -160,7 +163,7 @@ formatting, ordering, and tool-generated metadata.
 | `--c2-ref` | `-c2` | *none* | Git reference used as the **second** state. When omitted, the first ref is compared against the **working-directory** schematic. When given, it must resolve in the repository. |
 | `--search-depth` | `-p` | `2` | How many directory levels to descend when locating the project, schematic, and board files. Must be a non-negative integer. |
 | `--search-directory` | `-d` | `.` | Root directory for the project, schematic, and board file lookup. Must be a path tracked in the repository. |
-| `--verbose` | `-v` | `false` | Show the detail sections below the summary block, instead of the summary alone. |
+| `--verbose` | `-v` | *(off)* | Repeatable. `-v` names the components, nets and fields that changed, with each field's old and new value; `-vv` adds the per-pin detail. See [Detail levels](#detail-levels). |
 
 Behavior of the default invocation: with no `-c2`, `kigit diff` compares the first
 reference (default `HEAD`) against the current schematic on disk — i.e. "what have I
@@ -193,7 +196,7 @@ Prints the installed `kigit` version.
 > Output is color-coded in your terminal; the examples in this section show the plain
 > text.
 
-Here is `kigit diff --verbose` for a small, realistic edit: the feedback divider of a
+Here is `kigit diff -vv` for a small, realistic edit: the feedback divider of a
 3.3V regulator was rewired onto its own net, `R42` was renamed to `R14`, `R4` was
 retuned, and a filter capacitor `C7` was added.
 
@@ -253,9 +256,40 @@ The first block answers, at a glance, how much changed and how much it matters:
   ordered most-serious-first: changes involving ground, supply, or otherwise critical
   nets lead; paperwork like documentation edits comes last.
 
-Without `--verbose`, the header plus this block is the entire output — that is the
-intended "can I commit this?" view. If the impact line worries you, rerun with
-`--verbose`.
+The header plus this block is the entire default output — that is the intended
+"can I commit this?" view. If the impact line worries you, rerun with `-v`.
+
+### Detail levels
+
+`-v` is repeatable, and each level is a superset of the one below it. The section
+structure is identical at `-v` and `-vv`; the deeper level only fills those same
+sections in with per-pin detail, so nothing has to be relearned when you go deeper.
+
+| Level | Shows | Answers |
+| --- | --- | --- |
+| *(default)* | counters and the `! impact:` line | *how much changed, and how serious is it?* |
+| `-v` | **which** components, nets and placements changed, plus every changed field with its old and new value | *what did I actually touch?* |
+| `-vv` | the pins on each net, the pads in each flow, the millimetre and degree deltas | *exactly how is it wired now?* |
+
+Every level below the deepest ends with a dimmed one-line pointer to the next one, so
+the detail view is never something you have to already know about to find.
+
+`-v` is where the field-level answers live. A change to a sourcing field is reported
+with both values, which is the usual reason to go looking:
+
+```text
+Changed Components:
+	R104 (100k):
+		* impact: sourcing-change
+		* LCSC: C25744 → C999999
+```
+
+Any field is reported this way, whether it is one KiCad knows about (`value`,
+`footprint`, `datasheet`) or one your team invented (`LCSC`, `MPN`, `Tolerance`,
+`dnp`). A field that was added or cleared shows `∅` on the side where it was absent.
+
+> **Changed from 0.0.7.** `--verbose` used to mean what `-vv` now means. If you have
+> `kigit diff --verbose` in a script and want the pin-level output, make it `-vv`.
 
 ### Net structure changes: splits, merges, and moves
 
@@ -311,7 +345,7 @@ Renamed Components:
 
 The alternative would be to report it as one removal plus one addition, which would
 throw away the one thing known for certain. The `rewired` tag also appears on the
-summary's `! impact:` line, so the caveat is visible without `--verbose`.
+summary's `! impact:` line, so the caveat is visible without `-v`.
 
 **The part was deleted and recreated, but is demonstrably the same one.** Here there
 is no shared identity, so a rename is an inference and has to be earned. All of the
@@ -360,10 +394,21 @@ Two kinds of annotations appear on entries, answering different questions:
 | `footprint-change` | a component's footprint changed |
 | `rewired` | a renamed component also changed which nets it sits on |
 | `component-moved`, `component-rotated`, `side-changed` | board placement changed |
-| `documentation-change`, `metadata-change` | datasheet, description, or similar paperwork |
+| `sourcing-change` | a purchasing field moved: `LCSC`, `MPN`, `Manufacturer`, a distributor part number, ... |
+| `electrical-spec-change` | a rated field moved: `Tolerance`, `Voltage`, `Power`, `Current`, ... |
+| `fitment-change` | the part's population changed: `dnp`, `dni`, `exclude_from_bom`, ... |
+| `documentation-change` | datasheet or description edited |
+| `metadata-change` | some *other* custom field changed; this is the fallback bucket |
 
 The summary block's `! impact:` line is the union of these across the whole diff, so
 scanning one line tells you the most serious thing the change does.
+
+Note that the last five rows are five different tags, not one. Custom fields are
+sorted by what they mean, so a change to `LCSC` or `MPN` is reported as
+`sourcing-change` rather than `metadata-change` — `metadata-change` only ever covers
+fields `kigit` does not recognise. If your house style uses a name that is not in the
+lists above and you would like it classified, that mapping lives in
+`semantic_categorization.py` and is a one-line addition.
 
 ### Board-level summary
 

@@ -1,0 +1,69 @@
++ 1 component added   - 1 component removed   ~ 2 components changed   ~ 1 component renamed
+⇄ 1 net split   + 3 nets added   - 1 net removed   ~ 2 nets changed   ~ 1 net renamed
++ 1 placement added   - 1 placement removed   ~ 1 placement changed
+~ 2 board stats changed
+! impact: critical-net-involved, ground-net-involved, connectivity-decreased, connectivity-increased, node-removed, node-added, value-change, sourcing-change, side-changed, component-moved, component-rotated
+
+Added Components:
+	+ C7 (100n) [Device:C] Capacitor_SMD:C_0402
+		* properties: passive
+
+Removed Components:
+	- R5 (1k) [Device:R] Resistor_SMD:R_0402
+		* properties: passive
+
+Changed Components:
+	R104 (100k):
+		* impact: sourcing-change
+		* LCSC: C25744 → C999999
+	R4 (4k7):
+		* impact: value-change
+		* value: 10k → 4k7
+
+Renamed Components:
+	R42 -> R14 (32k)
+
+Net Structure Changes:
+	Net split: '+3.3V' → 'GND' (3 pins, new), 'Net-(U1-ADJ)' (2 pins, new)
+		* impact: critical-net-involved, ground-net-involved
+		'+3.3V' → 'GND':
+			• U1 pin 4 (GND, power_in)
+			• U1 pin 5 (~{SHDN}, input)
+			• U2 pin 1 (GND, power_in)
+		'+3.3V' → 'Net-(U1-ADJ)':
+			• R4 pin 2 (passive)
+			• U1 pin 2 (ADJ, input)
+
+Added Nets:
+	Net 'USB_DP':
+		+ C7 pin 2 (passive)
+
+Removed Nets:
+	Net 'TEST_POINT':
+		- R5 pin 1 (passive)
+
+Changed Nets:
+	Net '/SDA':
+		* impact: connectivity-increased, node-added
+		Added nodes:
+			+ C7 pin 1 (passive)
+
+Renamed Nets:
+	Net renamed: 'VCC_OLD' -> 'VCC_NEW'
+
+Added Placements:
+	+ J1 (USB_C) @ (5, 5) mm, 180 deg, top
+
+Removed Placements:
+	- R5 (1k) @ (50, 60) mm, 0 deg, top
+
+Placement Changes:
+	U2 (TL072):
+		* impact: component-moved, component-rotated, side-changed
+		* position: (30, 40) → (33.5, 40) mm [d=(3.5, 0), dist 3.5 mm]
+		* rotation: 0 deg → 90 deg
+		* side: top → bottom
+
+Board:
+	~ components: 42 → 45 (+3)
+	~ board area: 1200.0 mm² → 1180.0 mm² (-20 mm²)

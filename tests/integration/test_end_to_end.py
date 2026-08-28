@@ -180,6 +180,41 @@ def test_check_health_reports_a_healthy_environment(project, fake_kicad_cli, run
     assert "All dependencies OK" in _text(result)
 
 
+# --- detail levels, end to end ----------------------------------------------------
+
+
+def test_the_default_view_counts_without_naming(project, fake_kicad_cli, run):
+    out = _text(run("diff", "-c1", "HEAD~1", "-c2", "HEAD"))
+
+    assert "2 components changed" in out
+    assert "Changed Components:" not in out
+    assert "run with -v " in out
+
+
+def test_v_names_the_changed_fields(project, fake_kicad_cli, run):
+    out = _text(run("diff", "-c1", "HEAD~1", "-c2", "HEAD", "-v"))
+
+    assert "Changed Components:" in out
+    assert "LCSC: C25744 → C999999" in out
+    assert "run with -vv" in out
+
+
+def test_vv_adds_the_per_pin_detail_and_stops_hinting(project, fake_kicad_cli, run):
+    project.write(sch="moved-part")
+    out = _text(run("diff", "-vv"))
+
+    assert "pin" in out
+    assert "run with -" not in out
+
+
+def test_each_level_contains_the_one_below_it(project, fake_kicad_cli, run):
+    """The counters that answer 'can I commit this?' are never buried."""
+    summary = _text(run("diff", "-c1", "HEAD~1", "-c2", "HEAD")).splitlines()[0]
+
+    for level in ("-v", "-vv"):
+        assert summary in _text(run("diff", "-c1", "HEAD~1", "-c2", "HEAD", level))
+
+
 # --- the same tests, against a real KiCad when one is available --------------------
 
 

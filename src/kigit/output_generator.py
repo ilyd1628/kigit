@@ -4,6 +4,7 @@
 # See the LICENSE file in the project root for full license information.
 
 from collections import Counter
+from enum import IntEnum
 from typing import Optional
 
 import typer
@@ -31,6 +32,36 @@ from kigit.semantic_categorization import (
     classify_net_properties,
     placement_distance_mm,
 )
+
+class Detail(IntEnum):
+    """How much of the diff to render.
+
+    Three levels rather than two, because the two 0.0.7 had were too far apart: the
+    default answered "how much changed" and `--verbose` answered "show me every pin
+    of every net", with nothing in between for the question actually asked most
+    often, which is "*which* things changed".
+
+    Each level is a superset of the one below it, and the section structure is
+    identical at NAMES and FULL - FULL only adds the per-pin listings inside the
+    sections. A reader moving between levels never has to relearn the layout.
+    """
+
+    #: Counters and the impact roll-up. Enough to decide whether to commit.
+    SUMMARY = 0
+    #: Which components, nets and fields changed, one line each.
+    NAMES = 1
+    #: Every pin, every flow, every placement delta.
+    FULL = 2
+
+    @classmethod
+    def from_count(cls, count: int) -> "Detail":
+        """Map a repeated `-v` count onto a level, clamping anything beyond `-vv`."""
+        if count <= 0:
+            return cls.SUMMARY
+        if count == 1:
+            return cls.NAMES
+        return cls.FULL
+
 
 def _format_ref_info(info: RefInfo) -> str:
     """The ref label, plus '(sha, date)' when that metadata is available."""
@@ -200,6 +231,7 @@ def generate_flow_section(
     flows: tuple[NetStructureChange, ...],
     new_nets: frozenset = frozenset(),
     gone_nets: frozenset = frozenset(),
+    detail: "Detail" = None,
 ) -> str:
     """Generate the net-structure section: splits, merges, moves and reconnections.
 
@@ -207,9 +239,16 @@ def generate_flow_section(
     narrative those sections refer to; every moved pad is listed exactly once, here.
     `new_nets`/`gone_nets` name the added/removed nets, so a flow endpoint can be
     annotated '(new)' or '(removed)' in place of a separate section entry.
+
+    At `Detail.NAMES` the one-line narrative and its impact tags are kept and the
+    per-pad bullets are dropped: the story of which nets fed which is exactly the
+    "which nets changed" answer, while the pad list is the detail below it.
     """
     if not flows:
         return ""
+
+    if detail is None:
+        detail = Detail.FULL
 
     lines = [
         typer.style("Net Structure Changes:", fg=typer.colors.BRIGHT_CYAN, bold=True)
@@ -228,6 +267,8 @@ def generate_flow_section(
                     fg=typer.colors.CYAN,
                 )
             )
+        if detail < Detail.FULL:
+            continue
         if structure.kind == "move":
             # A move has exactly one source and one target, both already named in
             # the summary line, so the pads are listed without repeating them.
@@ -247,16 +288,24 @@ def generate_net_section(
     nets: frozenset[Net],
     section_type: str,
     consumed: frozenset = frozenset(),
+    detail: "Detail" = None,
 ) -> str:
     """Generate a formatted net section, with added or removed nodes, defined through the section_type.
 
     `consumed` holds (net_name, ref, pin) triples that are already narrated in the
     net-structure section; those pads are not re-listed here, only counted in a
     pointer line, so every moved pad appears exactly once in the whole output.
+
+    At `Detail.NAMES` the net is named with a pin count instead of a pin listing.
+    The folding rule is unchanged at both levels: a net whose every pad the
+    narrative already explains is not repeated here at all.
     """
     # If no nets are given, it returns an empty string.
     if not nets:
         return ""
+
+    if detail is None:
+        detail = Detail.FULL
 
     # Else it maps a color to added (green) and removed (red) elements.
     color_map = {
@@ -279,6 +328,15 @@ def generate_net_section(
             # where its name carries a '(new)'/'(removed)' annotation; a second
             # entry here would only repeat it. (An empty net still renders.)
             continue
+
+        if detail < Detail.FULL:
+            summary = _count(len(visible), "pin")
+            if hidden:
+                direction = "arrived from" if section_type == "added" else "moved to"
+                summary += f", {hidden} {direction} other nets"
+            lines.append(typer.style(f"\tNet '{net.name}': {summary}", fg=color))
+            continue
+
         lines.append(typer.style(f"\tNet '{net.name}':", fg=color))
         # The list lines gets appended by each node and either + or - depending on the section type.
         for node in visible:
@@ -393,20 +451,39 @@ def _without_consumed_node_changes(
     return filtered, hidden
 
 
+def _node_change_summary(node_changes: dict) -> str:
+    """'2 added, 1 removed' - the shape of a net's node changes, without the pins."""
+    parts = []
+    for key in ("added", "removed", "changed"):
+        count = len(node_changes.get(key) or ())
+        if count:
+            parts.append(f"{count} {key}")
+    return ", ".join(parts)
+
+
 def generate_changed_section(
     changed_diffs: frozenset[NetDiff],
     consumed_additions: frozenset = frozenset(),
     consumed_removals: frozenset = frozenset(),
+    detail: "Detail" = None,
 ) -> str:
     """Generate output for changed nets.
 
     `consumed_additions`/`consumed_removals` hold (net_name, ref, pin) triples that
     are already narrated in the net-structure section; those node changes are not
     re-listed here, only counted in a pointer line.
+
+    At `Detail.NAMES` the net is named with its impact tags and a count of what
+    happened to its nodes; the per-pin listing is `Detail.FULL` only. The `properties`
+    line is also FULL-only: it describes what the net *is*, which is context rather
+    than an answer to "what changed".
     """
     # If nothing changed an empty string gets returned.
     if not changed_diffs:
         return ""
+
+    if detail is None:
+        detail = Detail.FULL
 
     lines = [typer.style("Changed Nets:", fg=typer.colors.YELLOW, bold=True)]
 
@@ -445,9 +522,10 @@ def generate_changed_section(
             )
         )
 
-        properties = classify_net_properties(new_net)
-        if properties:
-            lines.append(f"\t\t* properties: {', '.join(properties)}")
+        if detail >= Detail.FULL:
+            properties = classify_net_properties(new_net)
+            if properties:
+                lines.append(f"\t\t* properties: {', '.join(properties)}")
 
         if net_diff.impact_tags:
             lines.append(
@@ -460,9 +538,14 @@ def generate_changed_section(
         # if nodes changed, they get formatted added aswell.
         for field_name, change_info in changes.items():
             if field_name == "nodes":
-                node_lines = generate_node_changes(filtered_nodes)
-                if node_lines:
-                    lines.append(node_lines)
+                if detail < Detail.FULL:
+                    summary = _node_change_summary(filtered_nodes)
+                    if summary:
+                        lines.append(f"\t\t* nodes: {summary}")
+                else:
+                    node_lines = generate_node_changes(filtered_nodes)
+                    if node_lines:
+                        lines.append(node_lines)
                 if hidden:
                     lines.append(
                         typer.style(
@@ -518,11 +601,20 @@ def _format_component(component: Component) -> str:
 
 
 def generate_component_section(
-    components: tuple[Component, ...], section_type: str
+    components: tuple[Component, ...], section_type: str, detail: "Detail" = None
 ) -> str:
-    """Generate an added/removed component section."""
+    """Generate an added/removed component section.
+
+    The component line itself is identical at both detail levels - a part has no
+    per-pin listing to fold away, and naming it *is* the answer. Only the
+    `properties` line, which describes what the part is rather than what changed,
+    is held back until `Detail.FULL`.
+    """
     if not components:
         return ""
+
+    if detail is None:
+        detail = Detail.FULL
 
     color = typer.colors.GREEN if section_type == "added" else typer.colors.RED
     sign = "+" if section_type == "added" else "-"
@@ -530,6 +622,8 @@ def generate_component_section(
     lines = [typer.style(f"{section_type.title()} Components:", fg=color, bold=True)]
     for component in sorted(components, key=lambda c: c.ref):
         lines.append(typer.style(f"\t{sign} {_format_component(component)}", fg=color))
+        if detail < Detail.FULL:
+            continue
         properties = classify_component_properties(component)
         if properties:
             lines.append(f"\t\t* properties: {', '.join(properties)}")
@@ -589,15 +683,15 @@ def generate_renamed_components_section(renamed: tuple[ComponentRename, ...]) ->
     return _format_section(lines)
 
 
-def generate_schematic_output(schematic_diff: SchematicDiff, verbose: bool) -> str:
+def generate_schematic_output(schematic_diff: SchematicDiff, detail: "Detail") -> str:
     """Human-readable output from component differences."""
-    if not verbose:
+    if detail < Detail.NAMES:
         return _generate_brief_schematic_output(schematic_diff)
 
     sections = []
     for section in (
-        generate_component_section(schematic_diff.added, "added"),
-        generate_component_section(schematic_diff.removed, "removed"),
+        generate_component_section(schematic_diff.added, "added", detail),
+        generate_component_section(schematic_diff.removed, "removed", detail),
         generate_changed_components_section(schematic_diff.changed),
         generate_renamed_components_section(schematic_diff.renamed),
     ):
@@ -653,11 +747,11 @@ def _generate_brief_schematic_output(schematic_diff: SchematicDiff) -> str:
     )
 
 
-def generate_output(netlist_diff: NetlistDiff, verbose: bool) -> str:
+def generate_output(netlist_diff: NetlistDiff, detail: "Detail") -> str:
     """Generate human-readable output from netlist differences."""
 
     # if no minimal output is wanted it returns the formatted diff.
-    if not verbose:
+    if detail < Detail.NAMES:
         return _generate_brief_output(netlist_diff)
 
     sections = []
@@ -676,17 +770,19 @@ def generate_output(netlist_diff: NetlistDiff, verbose: bool) -> str:
         netlist_diff.flows,
         new_nets=frozenset(net.name for net in netlist_diff.added),
         gone_nets=frozenset(net.name for net in netlist_diff.removed),
+        detail=detail,
     )
     added_section = generate_net_section(
-        netlist_diff.added, "added", consumed=consumed_additions
+        netlist_diff.added, "added", consumed=consumed_additions, detail=detail
     )
     removed_section = generate_net_section(
-        netlist_diff.removed, "removed", consumed=consumed_removals
+        netlist_diff.removed, "removed", consumed=consumed_removals, detail=detail
     )
     changed_section = generate_changed_section(
         netlist_diff.changed,
         consumed_additions=consumed_additions,
         consumed_removals=consumed_removals,
+        detail=detail,
     )
     renamed_secion = generate_renamed_section(netlist_diff.renamed)
 
@@ -819,10 +915,19 @@ def generate_placement_add_remove_section(
     return _format_section(lines)
 
 
-def generate_changed_placements_section(changed: tuple[PlacementChange, ...]) -> str:
-    """Generate the placement-change section: moved/rotated/flipped parts with their deltas."""
+def generate_changed_placements_section(
+    changed: tuple[PlacementChange, ...], detail: "Detail" = None
+) -> str:
+    """Generate the placement-change section: moved/rotated/flipped parts with their deltas.
+
+    At `Detail.NAMES` the part is named with what happened to it; the millimetre and
+    degree deltas are `Detail.FULL`.
+    """
     if not changed:
         return ""
+
+    if detail is None:
+        detail = Detail.FULL
 
     lines = [typer.style("Placement Changes:", fg=typer.colors.YELLOW, bold=True)]
     for change in sorted(changed, key=lambda c: c.new.ref):
@@ -836,6 +941,9 @@ def generate_changed_placements_section(changed: tuple[PlacementChange, ...]) ->
                 fg=typer.colors.CYAN,
             )
         )
+
+        if detail < Detail.FULL:
+            continue
 
         # Only spell out the deltas for the dimensions that actually crossed the threshold.
         if "component-moved" in change.impact_tags:
@@ -857,16 +965,16 @@ def generate_changed_placements_section(changed: tuple[PlacementChange, ...]) ->
     return _format_section(lines)
 
 
-def generate_placement_output(placement_diff: PlacementDiff, verbose: bool) -> str:
+def generate_placement_output(placement_diff: PlacementDiff, detail: "Detail") -> str:
     """Human-readable output from placement differences."""
-    if not verbose:
+    if detail < Detail.NAMES:
         return _generate_brief_placement_output(placement_diff)
 
     sections = []
     for section in (
         generate_placement_add_remove_section(placement_diff.added, "added"),
         generate_placement_add_remove_section(placement_diff.removed, "removed"),
-        generate_changed_placements_section(placement_diff.changed),
+        generate_changed_placements_section(placement_diff.changed, detail),
     ):
         if section:
             sections.append(section)
@@ -1052,13 +1160,23 @@ def generate_summary_block(project_diff: ProjectDiff) -> str:
     return "\n".join(lines)
 
 
+# One dimmed line telling the reader the next level exists. 0.0.7's default output
+# never mentioned `--verbose`, so the lead developer asked for a flag that was
+# already there; a report that does not point at its own detail view is incomplete.
+_NEXT_LEVEL_HINT = {
+    Detail.SUMMARY: "(run with -v to see which components and nets changed)",
+    Detail.NAMES: "(run with -vv for per-pin detail)",
+}
+
+
 def generate_project_output(
-    project_diff: ProjectDiff, verbose: bool, header: Optional[DiffHeader] = None
+    project_diff: ProjectDiff, detail: "Detail", header: Optional[DiffHeader] = None
 ) -> str:
     """Render the combined component + netlist + placement + board-summary diff for `kigit diff`.
 
-    Both modes open with the same summary block (grouped counters and the
-    impact roll-up); verbose mode follows it with the detail sections.
+    Every level opens with the same summary block (grouped counters and the impact
+    roll-up). `Detail.NAMES` adds the detail sections naming what changed;
+    `Detail.FULL` fills those same sections in with per-pin listings.
     """
     comp_changes = _schematic_has_changes(project_diff.schematic)
     net_changes = _netlist_has_changes(project_diff.netlist)
@@ -1066,7 +1184,7 @@ def generate_project_output(
     board_changes = _board_stats_has_changes(project_diff.board_stats)
 
     parts = []
-    header_text = generate_header(header, verbose)
+    header_text = generate_header(header, detail)
     if header_text:
         parts.append(header_text)
 
@@ -1076,15 +1194,19 @@ def generate_project_output(
 
     parts.append(generate_summary_block(project_diff))
 
-    if verbose:
+    if detail >= Detail.NAMES:
         if comp_changes:  # components first: "did a part change?" is the usual question
-            parts.append(generate_schematic_output(project_diff.schematic, verbose))
+            parts.append(generate_schematic_output(project_diff.schematic, detail))
         if net_changes:
-            parts.append(generate_output(project_diff.netlist, verbose))
+            parts.append(generate_output(project_diff.netlist, detail))
         if placement_changes:  # physical placement next: "did anything move on the board?"
-            parts.append(generate_placement_output(project_diff.placement, verbose))
+            parts.append(generate_placement_output(project_diff.placement, detail))
         if board_changes:  # board-level summary last: aggregate numbers, not specific parts
             parts.append(generate_board_stats_output(project_diff.board_stats))
+
+    hint = _NEXT_LEVEL_HINT.get(detail)
+    if hint:
+        parts.append(typer.style(hint, dim=True))
 
     # Exactly one blank line between blocks.
     return "\n\n".join(part.rstrip("\n") for part in parts)

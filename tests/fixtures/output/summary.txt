@@ -1,0 +1,7 @@
++ 1 component added   - 1 component removed   ~ 2 components changed   ~ 1 component renamed
+⇄ 1 net split   + 3 nets added   - 1 net removed   ~ 2 nets changed   ~ 1 net renamed
++ 1 placement added   - 1 placement removed   ~ 1 placement changed
+~ 2 board stats changed
+! impact: critical-net-involved, ground-net-involved, connectivity-decreased, connectivity-increased, node-removed, node-added, value-change, sourcing-change, side-changed, component-moved, component-rotated
+
+(run with -v to see which components and nets changed)

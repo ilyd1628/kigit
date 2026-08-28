@@ -24,7 +24,7 @@ from kigit.git_operations import build_diff_header
 from kigit.health_checker import verify_dependencies
 from kigit.logger import configure_logger, get_logger
 from kigit.message_printer import print_message
-from kigit.output_generator import generate_project_output
+from kigit.output_generator import Detail, generate_project_output
 
 logger = get_logger()
 
@@ -111,20 +111,21 @@ def diff(
         ),
     ] = Path("."),
     verbose: Annotated[
-        bool,
+        int,
         typer.Option(
             "--verbose",
             "-v",
-            help="Show the detail sections below the summary block, instead of the summary alone.",
+            count=True,
+            help="Repeatable. [bold]-v[/bold] names the components, nets and fields that changed; [bold]-vv[/bold] adds the per-pin detail.",
         ),
-    ] = False,
+    ] = 0,
 ):
     """
     Summarizes differences between two KiCad project states in a structured and understandable way, filtering out noise from formatting, ordering, and tool-generated metadata. When the project has a PCB (.kicad_pcb) present in both states, a board-level summary (component count, board area, copper area, drill count) is included.
 
     Reports schematic (component) changes, netlist (connectivity) changes, and - when the project has a board file - [bold]placement[/bold] changes: components that were moved, rotated, or flipped to the other side of the board.
 
-    By default it prints the comparison header and a summary block: one counter line per area, plus an [bold]! impact:[/bold] line collecting every impact tag found in the diff, most serious first - enough to decide whether a change is commit-ready. With [bold bright_green]--verbose[/bold bright_green] the detail sections follow, including [bold]Net Structure Changes[/bold], which narrates net splits, merges, and pin moves so that every change is reported exactly once, and - when a board file is present - the [bold]Board[/bold] summary with the per-stat deltas.
+    Detail comes in three levels. By default it prints the comparison header and a summary block: one counter line per area, plus an [bold]! impact:[/bold] line collecting every impact tag found in the diff, most serious first - enough to decide whether a change is commit-ready. With [bold bright_green]-v[/bold bright_green] the detail sections follow, naming the components, nets and fields that changed - including the old and new value of every changed field, such as a sourcing part number. With [bold bright_green]-vv[/bold bright_green] those same sections are filled in with the per-pin detail: [bold]Net Structure Changes[/bold] narrates net splits, merges and pin moves so that every change is reported exactly once, and - when a board file is present - the [bold]Board[/bold] summary carries the per-stat deltas.
 
     [deep_sky_blue1]Remarks:[/deep_sky_blue1]
     When omitting the second reference commit, the comparison will be done between the first reference commit (default: HEAD) and the file in the working directory. There is deliberately no separate status command: plain [bold bright_green]kigit diff[/bold bright_green] is that view.
@@ -167,7 +168,9 @@ def diff(
 
         header = build_diff_header(c1_ref, c2_ref)
         print_message(
-            generate_project_output(project_diff, verbose, header=header),
+            generate_project_output(
+                project_diff, Detail.from_count(verbose), header=header
+            ),
             type="Override",
         )
 

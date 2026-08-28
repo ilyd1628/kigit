@@ -12,6 +12,7 @@ from kigit.board_parser import Measurement
 from kigit.board_stats_diff import BoardStatsDiff, StatDelta
 from kigit.constants import STATUS_MESSAGES
 from kigit.output_generator import (
+    Detail,
     _count,
     _format_node,
     generate_board_stats_output,
@@ -61,14 +62,14 @@ def _diff(
 
 def test_brief_output_for_empty_diff():
     assert (
-        generate_output(EMPTY_DIFF, verbose=False)
+        generate_output(EMPTY_DIFF, Detail.SUMMARY)
         == STATUS_MESSAGES["NO_CHANGES_TO_SHOW_MESSAGE"]
     )
 
 
 def test_verbose_output_for_empty_diff():
     assert (
-        generate_output(EMPTY_DIFF, verbose=True)
+        generate_output(EMPTY_DIFF, Detail.FULL)
         == STATUS_MESSAGES["NO_CHANGES_TO_SHOW_MESSAGE"]
     )
 
@@ -77,8 +78,8 @@ def test_verbose_output_for_empty_diff():
 def test_generate_output_is_total(old, new):
     # For any diff, both outputs return a string and never raise
     result = diff_netlists(old, new)
-    assert isinstance(generate_output(result, verbose=False), str)
-    assert isinstance(generate_output(result, verbose=True), str)
+    assert isinstance(generate_output(result, Detail.SUMMARY), str)
+    assert isinstance(generate_output(result, Detail.FULL), str)
 
 
 def test_brief_output_counts_added_nets():
@@ -90,13 +91,13 @@ def test_brief_output_counts_added_nets():
         changed=frozenset(),
         renamed=frozenset(),
     )
-    assert "2 nets added" in _strip_ansi(generate_output(diff, verbose=False))
+    assert "2 nets added" in _strip_ansi(generate_output(diff, Detail.SUMMARY))
 
 
 @given(netlists(), netlists())
 def test_brief_counts_match_diff_sizes(old, new):
     diff = diff_netlists(old, new)
-    out = _strip_ansi(generate_output(diff, verbose=False))
+    out = _strip_ansi(generate_output(diff, Detail.SUMMARY))
     if diff.added:
         assert f"{_count(len(diff.added), 'net')} added" in out
     if diff.removed:
@@ -198,7 +199,7 @@ def test_verbose_output_includes_renamed_section():
     renamed = frozenset(
         {NetRename(old=_net("OLD", ("R1", "1")), new=_net("NEW", ("R1", "1")))}
     )
-    out = _strip_ansi(generate_output(_diff(renamed=renamed), verbose=True))
+    out = _strip_ansi(generate_output(_diff(renamed=renamed), Detail.FULL))
     assert "Renamed Nets:" in out
     assert "'OLD' -> 'NEW'" in out
 
@@ -211,7 +212,7 @@ def test_brief_output_counts_renamed_nets():
             NetRename(old=_net("B", ("R2", "2")), new=_net("B2", ("R2", "2"))),
         }
     )
-    out = _strip_ansi(generate_output(_diff(renamed=renamed), verbose=False))
+    out = _strip_ansi(generate_output(_diff(renamed=renamed), Detail.SUMMARY))
     assert "2 nets renamed" in out
 
 
@@ -223,11 +224,11 @@ def test_renamed_only_diff_is_not_no_changes():
     )
     diff = _diff(renamed=renamed)
     assert (
-        generate_output(diff, verbose=True)
+        generate_output(diff, Detail.FULL)
         != STATUS_MESSAGES["NO_CHANGES_TO_SHOW_MESSAGE"]
     )
     assert (
-        generate_output(diff, verbose=False)
+        generate_output(diff, Detail.SUMMARY)
         != STATUS_MESSAGES["NO_CHANGES_TO_SHOW_MESSAGE"]
     )
 
@@ -240,7 +241,7 @@ def test_renamed_section_coexists_with_other_sections():
         ),
         added=frozenset({_net("NEWNET", ("R5", "5"))}),
     )
-    out = _strip_ansi(generate_output(diff, verbose=True))
+    out = _strip_ansi(generate_output(diff, Detail.FULL))
     assert "Added Nets:" in out
     assert "Renamed Nets:" in out
     assert "'X' -> 'Y'" in out
@@ -249,8 +250,8 @@ def test_renamed_section_coexists_with_other_sections():
 @given(component_tuples, component_tuples, connectivity_indexes(), connectivity_indexes())
 def test_generate_schematic_output_is_total(old, new, old_conn, new_conn):
     diff = diff_components(old, new, old_conn, new_conn)
-    assert isinstance(generate_schematic_output(diff, verbose=False), str)
-    assert isinstance(generate_schematic_output(diff, verbose=True), str)
+    assert isinstance(generate_schematic_output(diff, Detail.SUMMARY), str)
+    assert isinstance(generate_schematic_output(diff, Detail.FULL), str)
 
 
 @given(netlists(), netlists(), component_tuples, component_tuples)
@@ -265,8 +266,8 @@ def test_generate_project_output_is_total(old_nets, new_nets, old_comps, new_com
         ),
         board_stats=EMPTY_BOARD_STATS_DIFF,
     )
-    assert isinstance(generate_project_output(project, verbose=False), str)
-    assert isinstance(generate_project_output(project, verbose=True), str)
+    assert isinstance(generate_project_output(project, Detail.SUMMARY), str)
+    assert isinstance(generate_project_output(project, Detail.FULL), str)
 
 
 EMPTY_SCHEMATIC_DIFF = SchematicDiff(added=(), removed=(), changed=())
@@ -318,13 +319,13 @@ def test_generate_project_output_includes_board_section_when_changed():
             stats=(StatDelta(label="components", old=42, new=45),)
         ),
     )
-    out = _strip_ansi(generate_project_output(project, verbose=True))
+    out = _strip_ansi(generate_project_output(project, Detail.FULL))
     assert "Board:" in out
     assert "components: 42 → 45 (+3)" in out
 
 
 def test_generate_project_output_brief_counts_board_stat_changes():
-    """Brief mode (verbose=False) shows just the grouped counter, like the other domains."""
+    """Brief mode (Detail.SUMMARY) shows just the grouped counter, like the other domains."""
     project = ProjectDiff(
         netlist=EMPTY_DIFF,
         schematic=EMPTY_SCHEMATIC_DIFF,
@@ -332,7 +333,7 @@ def test_generate_project_output_brief_counts_board_stat_changes():
             stats=(StatDelta(label="components", old=42, new=45),)
         ),
     )
-    out = _strip_ansi(generate_project_output(project, verbose=False))
+    out = _strip_ansi(generate_project_output(project, Detail.SUMMARY))
     assert "~ 1 board stat changed" in out
     assert "Board:" not in out
 
@@ -347,7 +348,7 @@ def test_generate_project_output_no_changes_when_board_also_unchanged():
         ),
     )
     assert (
-        generate_project_output(project, verbose=False)
+        generate_project_output(project, Detail.SUMMARY)
         == STATUS_MESSAGES["NO_CHANGES_TO_SHOW_MESSAGE"]
     )
 
@@ -360,7 +361,7 @@ def test_generate_project_output_missing_board_stats_is_handled_gracefully():
         board_stats=EMPTY_BOARD_STATS_DIFF,
     )
     assert (
-        generate_project_output(project, verbose=False)
+        generate_project_output(project, Detail.SUMMARY)
         == STATUS_MESSAGES["NO_CHANGES_TO_SHOW_MESSAGE"]
     )
 
@@ -391,7 +392,7 @@ def _placement_diff(old, new):
 
 def test_verbose_placement_output_shows_impact_and_delta():
     diff = _placement_diff((_pl("U1"),), (_pl("U1", x=2.0),))
-    out = _strip_ansi(generate_placement_output(diff, verbose=True))
+    out = _strip_ansi(generate_placement_output(diff, Detail.FULL))
     assert "Placement Changes:" in out
     assert "U1" in out and "component-moved" in out
     assert "dist 2 mm" in out  # the delta is spelled out
@@ -402,27 +403,27 @@ def test_verbose_placement_output_shows_rotation_and_side():
         (_pl("C1", rotation=0.0), _pl("J1", side="top")),
         (_pl("C1", rotation=90.0), _pl("J1", side="bottom")),
     )
-    out = _strip_ansi(generate_placement_output(diff, verbose=True))
+    out = _strip_ansi(generate_placement_output(diff, Detail.FULL))
     assert "0 deg → 90 deg" in out
     assert "top → bottom" in out
 
 
 def test_brief_placement_output_counts_changes():
     diff = _placement_diff((_pl("U1"),), (_pl("U1", x=2.0),))
-    out = _strip_ansi(generate_placement_output(diff, verbose=False))
+    out = _strip_ansi(generate_placement_output(diff, Detail.SUMMARY))
     assert out == "~ 1 placement changed"
 
 
 def test_project_output_includes_placement_block():
     diff = _placement_diff((_pl("U1"),), (_pl("U1", side="bottom"),))
     project = ProjectDiff(netlist=_EMPTY_NET, schematic=_EMPTY_SCH, placement=diff)
-    out = _strip_ansi(generate_project_output(project, verbose=True))
+    out = _strip_ansi(generate_project_output(project, Detail.FULL))
     assert "Placement Changes:" in out and "side-changed" in out
 
 
 def test_project_output_empty_when_no_placement_and_no_other_changes():
     project = ProjectDiff(netlist=_EMPTY_NET, schematic=_EMPTY_SCH)
-    assert generate_project_output(project, verbose=True) == STATUS_MESSAGES[
+    assert generate_project_output(project, Detail.FULL) == STATUS_MESSAGES[
         "NO_CHANGES_TO_SHOW_MESSAGE"
     ]
 
@@ -439,7 +440,7 @@ def test_header_shows_base_arrow_target_with_metadata():
         old=RefInfo(label="HEAD", short_sha="c34c650", when="2026-07-12"),
         new=RefInfo(label="HEAD~5", short_sha="df28a37", when="2026-06-27"),
     )
-    out = _strip_ansi(generate_header(header, verbose=True))
+    out = _strip_ansi(generate_header(header, Detail.FULL))
     assert (
         "Comparing 'HEAD' (c34c650, 2026-07-12) → 'HEAD~5' (df28a37, 2026-06-27)"
         in out
@@ -453,7 +454,7 @@ def test_header_flags_reverse_chronological_comparison():
         new=RefInfo(label="HEAD~5", short_sha="bbb2222"),
         reverse_chronological=True,
     )
-    out = _strip_ansi(generate_header(header, verbose=False))
+    out = _strip_ansi(generate_header(header, Detail.SUMMARY))
     assert "reverse-chronological" in out
     assert "'HEAD~5' is an ancestor of 'HEAD'" in out
     assert "newer → older" in out
@@ -461,7 +462,7 @@ def test_header_flags_reverse_chronological_comparison():
 
 def test_header_without_reverse_flag_has_no_note():
     header = DiffHeader(old=RefInfo(label="HEAD"), new=RefInfo(label="working tree"))
-    out = _strip_ansi(generate_header(header, verbose=False))
+    out = _strip_ansi(generate_header(header, Detail.SUMMARY))
     assert "reverse-chronological" not in out
 
 
@@ -471,21 +472,21 @@ def test_header_for_working_tree_has_no_metadata_parenthetical():
         old=RefInfo(label="HEAD", short_sha="aaa1111", when="2026-07-12"),
         new=RefInfo(label="working tree"),
     )
-    out = _strip_ansi(generate_header(header, verbose=False))
+    out = _strip_ansi(generate_header(header, Detail.SUMMARY))
     assert "→ 'working tree'" in out
     assert "'working tree' (" not in out
 
 
 def test_generate_header_none_is_blank():
-    assert generate_header(None, verbose=True) == ""
-    assert generate_header(None, verbose=False) == ""
+    assert generate_header(None, Detail.FULL) == ""
+    assert generate_header(None, Detail.SUMMARY) == ""
 
 
 def test_project_output_prepends_header_even_without_changes():
     """The header tells the user what was compared, also when nothing changed."""
     header = DiffHeader(old=RefInfo(label="HEAD"), new=RefInfo(label="working tree"))
     project = ProjectDiff(netlist=_EMPTY_NET, schematic=_EMPTY_SCH)
-    out = _strip_ansi(generate_project_output(project, verbose=True, header=header))
+    out = _strip_ansi(generate_project_output(project, Detail.FULL, header=header))
     assert out.startswith("Comparing 'HEAD' → 'working tree'")
     assert STATUS_MESSAGES["NO_CHANGES_TO_SHOW_MESSAGE"] in out
 
@@ -494,7 +495,7 @@ def test_project_output_header_comes_before_sections():
     header = DiffHeader(old=RefInfo(label="A"), new=RefInfo(label="B"))
     diff = _placement_diff((_pl("U1"),), (_pl("U1", side="bottom"),))
     project = ProjectDiff(netlist=_EMPTY_NET, schematic=_EMPTY_SCH, placement=diff)
-    out = _strip_ansi(generate_project_output(project, verbose=True, header=header))
+    out = _strip_ansi(generate_project_output(project, Detail.FULL, header=header))
     assert out.index("Comparing 'A' → 'B'") < out.index("Placement Changes:")
 
 
@@ -502,7 +503,7 @@ def test_project_output_without_header_is_unchanged():
     """Callers that pass no header get exactly the previous output."""
     project = ProjectDiff(netlist=_EMPTY_NET, schematic=_EMPTY_SCH)
     assert (
-        generate_project_output(project, verbose=True)
+        generate_project_output(project, Detail.FULL)
         == STATUS_MESSAGES["NO_CHANGES_TO_SHOW_MESSAGE"]
     )
 
@@ -570,7 +571,7 @@ def _lt1762_netlists():
 
 def test_verbose_output_narrates_the_split_and_lists_each_pad_exactly_once():
     diff = _lt1762_split_diff()
-    out = _strip_ansi(generate_output(diff, verbose=True))
+    out = _strip_ansi(generate_output(diff, Detail.FULL))
 
     assert "Net Structure Changes:" in out
     assert (
@@ -600,7 +601,7 @@ def test_verbose_output_narrates_the_split_and_lists_each_pad_exactly_once():
 
 def test_brief_output_counts_the_split():
     diff = _lt1762_split_diff()
-    out = _strip_ansi(generate_output(diff, verbose=False))
+    out = _strip_ansi(generate_output(diff, Detail.SUMMARY))
     assert "⇄ 1 net split" in out
     assert "+ 2 nets added" in out
     assert "~ 1 net changed" in out
@@ -625,7 +626,7 @@ def test_partial_suppression_keeps_unexplained_pads_visible():
     diff = diff_netlists(old, new)
     assert [s.kind for s in diff.flows] == ["move"]
 
-    out = _strip_ansi(generate_output(diff, verbose=True))
+    out = _strip_ansi(generate_output(diff, Detail.FULL))
     assert "Nodes moved: 'A' → 'C' (1 pin, new)" in out
     assert "Added Nets:" not in out  # 'C' is fully told by the move line
     assert "- R2 pin 1 (passive)" in out  # the unexplained removal stays visible
@@ -744,17 +745,22 @@ def test_summary_block_ends_with_the_impact_rollup():
     )
 
 
-def test_brief_project_output_is_exactly_the_summary_block():
+def test_brief_project_output_is_the_summary_block_plus_a_hint():
+    """Summary level carries no detail sections, only a pointer to the next level."""
     project = _lt1762_project_diff()
-    assert generate_project_output(project, verbose=False) == generate_summary_block(
-        project
+    out = generate_project_output(project, Detail.SUMMARY)
+
+    assert out.startswith(generate_summary_block(project))
+    assert _strip_ansi(out).splitlines()[-1] == (
+        "(run with -v to see which components and nets changed)"
     )
+    assert "Changed Components:" not in out
 
 
 def test_verbose_project_output_opens_with_the_summary_block():
     """Verbose = the brief block followed by the detail sections: severity is
     readable before any scrolling."""
-    out = _strip_ansi(generate_project_output(_lt1762_project_diff(), verbose=True))
+    out = _strip_ansi(generate_project_output(_lt1762_project_diff(), Detail.FULL))
     assert out.index("! impact:") < out.index("Changed Components:")
     assert out.index("Changed Components:") < out.index("Net Structure Changes:")
 
@@ -778,7 +784,7 @@ def test_merge_annotates_removed_sources_and_folds_the_removed_section():
     diff = diff_netlists(old, new)
     assert [s.kind for s in diff.flows] == ["merge"]
 
-    out = _strip_ansi(generate_output(diff, verbose=True))
+    out = _strip_ansi(generate_output(diff, Detail.FULL))
     assert "Net merge: 'AGND' (1 pin, removed), 'DGND' (1 pin, removed) → 'GND'" in out
     assert "Removed Nets:" not in out
     assert out.count("R1 pin 1 (passive)") == 1
@@ -806,7 +812,7 @@ def test_changed_net_with_a_field_change_is_not_folded():
     diff = diff_netlists(old, new)
     assert [s.kind for s in diff.flows] == ["move"]
 
-    out = _strip_ansi(generate_output(diff, verbose=True))
+    out = _strip_ansi(generate_output(diff, Detail.FULL))
     assert "Net 'A':" in out
     assert "* net_class: Default → Power" in out
     assert "(1 node change explained under 'Net Structure Changes')" in out
@@ -819,6 +825,6 @@ def test_empty_added_net_is_still_listed():
     diff = diff_netlists(
         Netlist(nets=()), Netlist(nets=(_flow_net("SPARE"),))
     )
-    out = _strip_ansi(generate_output(diff, verbose=True))
+    out = _strip_ansi(generate_output(diff, Detail.FULL))
     assert "Added Nets:" in out
     assert "Net 'SPARE':" in out

@@ -58,7 +58,7 @@ def _mock_happy_path(monkeypatch, output="DIFF-OUTPUT"):
     monkeypatch.setattr(
         cli,
         generate_project_output.__name__,
-        lambda diff, verbose, header=None: output,
+        lambda diff, detail, header=None: output,
     )
     # Keep the CLI tests hermetic: no real git calls for the comparison header.
     monkeypatch.setattr(cli, build_diff_header.__name__, lambda *a, **k: None)
@@ -128,7 +128,7 @@ def test_diff_passes_comparison_header_to_output(monkeypatch):
     monkeypatch.setattr(
         cli,
         generate_project_output.__name__,
-        lambda diff, verbose, header=None: captured.update(header=header) or "OUT",
+        lambda diff, detail, header=None: captured.update(header=header) or "OUT",
     )
 
     result = runner.invoke(cli.app, ["diff", "-c1", "main", "-c2", "feature"])
@@ -177,7 +177,7 @@ def test_diff_without_board_still_succeeds(monkeypatch):
     )
     monkeypatch.setattr(cli, build_diff_header.__name__, lambda *a, **k: None)
     monkeypatch.setattr(
-        cli, generate_project_output.__name__, lambda diff, verbose, header=None: "OUT"
+        cli, generate_project_output.__name__, lambda diff, detail, header=None: "OUT"
     )
     monkeypatch.setattr(cli, cleanup_temp_data.__name__, lambda *a, **k: None)
     result = runner.invoke(cli.app, ["diff"])
@@ -210,3 +210,39 @@ def test_diff_no_schematic_exits_nonzero(monkeypatch):
     monkeypatch.setattr(cli, cleanup_temp_data.__name__, lambda *a, **k: None)
     result = runner.invoke(cli.app, ["diff"])
     assert result.exit_code != 0
+
+
+# --- detail levels ----------------------------------------------------------------
+
+
+def _capture_detail(monkeypatch):
+    """Run the happy path but record which Detail level the renderer was handed."""
+    seen = {}
+    _mock_happy_path(monkeypatch)
+    monkeypatch.setattr(
+        cli,
+        generate_project_output.__name__,
+        lambda diff, detail, header=None: seen.update(detail=detail) or "OUT",
+    )
+    return seen
+
+
+@pytest.mark.parametrize(
+    "args,expected",
+    [
+        ([], cli.Detail.SUMMARY),
+        (["-v"], cli.Detail.NAMES),
+        (["--verbose"], cli.Detail.NAMES),
+        (["-vv"], cli.Detail.FULL),
+        (["-v", "-v"], cli.Detail.FULL),
+        (["--verbose", "--verbose"], cli.Detail.FULL),
+        (["-vvv"], cli.Detail.FULL),
+    ],
+)
+def test_repeated_verbose_flags_select_the_detail_level(monkeypatch, args, expected):
+    seen = _capture_detail(monkeypatch)
+
+    result = runner.invoke(cli.app, ["diff", *args])
+
+    assert result.exit_code == 0, result.output
+    assert seen["detail"] is expected
