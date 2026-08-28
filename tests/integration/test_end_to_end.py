@@ -154,14 +154,12 @@ def test_two_runs_in_a_row_both_succeed(project, fake_kicad_cli, run):
 # --- the exports themselves -------------------------------------------------------
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="0.0.7 writes every netlist export to one fixed path "
-    "(.kigit_netlist_temp/netlist.xml); it only works because each side is read back "
-    "before the next overwrites it. Fixed by the per-invocation export paths.",
-)
 def test_each_side_gets_its_own_export(project, fake_kicad_cli, run):
-    """Both sides must be exported from their own input, not share a temp path."""
+    """Both sides must be exported from their own input, not share a temp path.
+
+    0.0.7 wrote every netlist export to `.kigit_netlist_temp/netlist.xml` and only
+    worked because each side was read back before the next overwrote it.
+    """
     run("diff", "-c1", "HEAD~1", "-c2", "HEAD", "-v")
 
     assert fake_kicad_cli.export_count("sch", "netlist") == 2

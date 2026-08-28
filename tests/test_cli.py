@@ -52,7 +52,7 @@ def _mock_happy_path(monkeypatch, output="DIFF-OUTPUT"):
     monkeypatch.setattr(
         cli,
         process_project.__name__,
-        lambda c1_ref, c2_ref, sch_path, pcb_path, depth: EMPTY_PROJECT_DIFF,
+        lambda *a, **k: EMPTY_PROJECT_DIFF,
     )
 
     monkeypatch.setattr(
@@ -63,6 +63,8 @@ def _mock_happy_path(monkeypatch, output="DIFF-OUTPUT"):
     # Keep the CLI tests hermetic: no real git calls for the comparison header.
     monkeypatch.setattr(cli, build_diff_header.__name__, lambda *a, **k: None)
     monkeypatch.setattr(cli, cleanup_temp_data.__name__, lambda *a, **k: None)
+    # The export cache reaches for git and kicad-cli; the CLI tests are hermetic.
+    monkeypatch.setattr(cli.ExportCache, "enabled_for", classmethod(lambda cls, *a: cls.disabled()))
 
 
 def test_version_prints_package_version(monkeypatch):
@@ -102,7 +104,7 @@ def test_diff_passes_both_refs_when_given(monkeypatch):
     monkeypatch.setattr(
         cli,
         process_project.__name__,
-        lambda c1_ref, c2_ref, sch_path, pcb_path, depth: (
+        lambda c1_ref, c2_ref, sch_path, pcb_path, depth, **k: (
             refs.append(c1_ref) or refs.append(c2_ref) or EMPTY_PROJECT_DIFF
         ),
     )
@@ -148,9 +150,11 @@ def test_diff_no_schematic_reports_message(monkeypatch):
     monkeypatch.setattr(
         cli,
         process_project.__name__,
-        lambda c1_ref, c2_ref, sch_path, pcb_path, depth: None,
+        lambda c1_ref, c2_ref, sch_path, pcb_path, depth, **k: None,
     )
     monkeypatch.setattr(cli, cleanup_temp_data.__name__, lambda *a, **k: None)
+    # The export cache reaches for git and kicad-cli; the CLI tests are hermetic.
+    monkeypatch.setattr(cli.ExportCache, "enabled_for", classmethod(lambda cls, *a: cls.disabled()))
     result = runner.invoke(cli.app, ["diff"])
     assert "No schematics file" in result.output
 
@@ -171,7 +175,7 @@ def test_diff_without_board_still_succeeds(monkeypatch):
     monkeypatch.setattr(
         cli,
         process_project.__name__,
-        lambda c1_ref, c2_ref, sch_path, pcb_path, depth: (
+        lambda c1_ref, c2_ref, sch_path, pcb_path, depth, **k: (
             seen_pcb_paths.append(pcb_path) or EMPTY_PROJECT_DIFF
         ),
     )
@@ -180,6 +184,8 @@ def test_diff_without_board_still_succeeds(monkeypatch):
         cli, generate_project_output.__name__, lambda diff, detail, header=None: "OUT"
     )
     monkeypatch.setattr(cli, cleanup_temp_data.__name__, lambda *a, **k: None)
+    # The export cache reaches for git and kicad-cli; the CLI tests are hermetic.
+    monkeypatch.setattr(cli.ExportCache, "enabled_for", classmethod(lambda cls, *a: cls.disabled()))
     result = runner.invoke(cli.app, ["diff"])
     assert result.exit_code == 0
     assert seen_pcb_paths == [None]
@@ -208,6 +214,8 @@ def test_diff_no_schematic_exits_nonzero(monkeypatch):
     monkeypatch.setattr(cli, verify_dependencies.__name__, lambda *a, **k: True)
     monkeypatch.setattr(cli, find_project_files.__name__, lambda *a, **k: None)
     monkeypatch.setattr(cli, cleanup_temp_data.__name__, lambda *a, **k: None)
+    # The export cache reaches for git and kicad-cli; the CLI tests are hermetic.
+    monkeypatch.setattr(cli.ExportCache, "enabled_for", classmethod(lambda cls, *a: cls.disabled()))
     result = runner.invoke(cli.app, ["diff"])
     assert result.exit_code != 0
 

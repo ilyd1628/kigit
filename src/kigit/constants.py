@@ -10,6 +10,14 @@ IGNORED_LOOKUP_PATHS = [".git", ".history", "kigit-log"]
 NETLIST_TEMP_DIR = ".kigit_netlist_temp"
 STATS_TEMP_DIR = ".kigit_stats_temp"
 SUBDIR_FOR_DIFFS = ".kigit_temp"
+# git learned sparse-checkout in 2.25; below that kigit checks out the whole tree.
+MIN_GIT_VERSION_FOR_SPARSE = (2, 25)
+# Where cached kicad-cli exports live, relative to the repository's git directory.
+CACHE_DIR_NAME = "kigit-cache"
+# Cached exports kept before the oldest are pruned.
+MAX_CACHE_ENTRIES = 50
+# Default cap on concurrent kicad-cli invocations.
+MAX_EXPORT_WORKERS = 4
 REF_SCH_FILENAME = "schematic.kicad_sch"
 POSITION_DELTA_MM = 0.01
 ROTATION_DELTA_DEG = 0.01

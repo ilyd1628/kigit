@@ -168,8 +168,17 @@ class PlacementDiff:
     changed: tuple[PlacementChange, ...]
 
 
-# Shared immutable default so a ProjectDiff built without a board (no PCB) still has a well-formed, empty placement section.
+# Shared immutable defaults, so a ProjectDiff assembled without one of its parts -
+# no board file, or an export the run proved it did not need - is still well-formed.
 _EMPTY_PLACEMENT_DIFF = PlacementDiff(added=(), removed=(), changed=())
+_EMPTY_SCHEMATIC_DIFF = SchematicDiff(added=(), removed=(), changed=(), renamed=())
+_EMPTY_NETLIST_DIFF = NetlistDiff(
+    added=frozenset(),
+    removed=frozenset(),
+    changed=frozenset(),
+    renamed=frozenset(),
+    flows=(),
+)
 
 
 def _match_renames(removed, added):

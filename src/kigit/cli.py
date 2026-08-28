@@ -17,7 +17,9 @@ from kigit.argument_validators import (
     search_depth_callback,
     search_directory_callback,
 )
-from kigit.constants import LOG_DIR, STATUS_MESSAGES
+from kigit import export_cache, timing
+from kigit.constants import LOG_DIR, MAX_EXPORT_WORKERS, STATUS_MESSAGES
+from kigit.export_cache import ExportCache
 from kigit.file_ops import cleanup_temp_data, find_project_files
 from kigit.file_processor import process_project
 from kigit.git_operations import build_diff_header
@@ -72,6 +74,29 @@ def check_health():
     verify_dependencies(silent=False)
 
 
+cache_app = typer.Typer(
+    no_args_is_help=True,
+    help="Manage the cache of kicad-cli exports.",
+)
+app.add_typer(cache_app, name="cache")
+
+
+@cache_app.command("clear")
+def cache_clear():
+    """
+    Deletes every cached kicad-cli export for this repository.
+
+    Cached exports are addressed by content, so they cannot go stale on their own.
+    This exists for the case where you want to measure a cold run, or to reclaim the
+    space.
+    """
+    removed = export_cache.clear()
+    print_message(
+        f"Cleared {removed} cached export(s) from {export_cache.cache_directory()}.",
+        type="Success",
+    )
+
+
 @app.command()
 def diff(
     c1_ref: Annotated[
@@ -119,6 +144,35 @@ def diff(
             help="Repeatable. [bold]-v[/bold] names the components, nets and fields that changed; [bold]-vv[/bold] adds the per-pin detail.",
         ),
     ] = 0,
+    jobs: Annotated[
+        int,
+        typer.Option(
+            "--jobs",
+            "-j",
+            help="How many kicad-cli exports to run at once. Use 1 to run them one at a time.",
+        ),
+    ] = MAX_EXPORT_WORKERS,
+    no_cache: Annotated[
+        bool,
+        typer.Option(
+            "--no-cache",
+            help="Re-export everything instead of reusing identical exports from previous runs.",
+        ),
+    ] = False,
+    no_sparse: Annotated[
+        bool,
+        typer.Option(
+            "--no-sparse",
+            help="Check out the whole repository for each compared state instead of just the project directory.",
+        ),
+    ] = False,
+    timings: Annotated[
+        bool,
+        typer.Option(
+            "--timings",
+            help="Print where the wall clock went, to stderr.",
+        ),
+    ] = False,
 ):
     """
     Summarizes differences between two KiCad project states in a structured and understandable way, filtering out noise from formatting, ordering, and tool-generated metadata. When the project has a PCB (.kicad_pcb) present in both states, a board-level summary (component count, board area, copper area, drill count) is included.
@@ -131,14 +185,20 @@ def diff(
     When omitting the second reference commit, the comparison will be done between the first reference commit (default: HEAD) and the file in the working directory. There is deliberately no separate status command: plain [bold bright_green]kigit diff[/bold bright_green] is that view.
     """
 
+    if timings:
+        timing.enable()
+
     try:
-        # Looks if the schematic file is on given path.
-        result = verify_dependencies()
+        # Presence is enough here: starting kicad-cli just to learn that it exists
+        # costs as much as a real export. check-health does the full probe.
+        with timing.phase("verify"):
+            result = verify_dependencies(probe_versions=False)
 
         if not result:
             raise typer.Exit(code=1)
 
-        project_files = find_project_files(search_directory, search_depth)
+        with timing.phase("locate"):
+            project_files = find_project_files(search_directory, search_depth)
 
         if project_files is None:
             print_message(
@@ -162,17 +222,27 @@ def diff(
 
         board_file_path = project_files.get("PCB")
 
+        cache = ExportCache.disabled() if no_cache else ExportCache.enabled_for()
+
         project_diff = process_project(
-            c1_ref, c2_ref, schematics_file_path, board_file_path, search_depth
+            c1_ref,
+            c2_ref,
+            schematics_file_path,
+            board_file_path,
+            search_depth,
+            cache=cache,
+            max_workers=jobs,
+            sparse=not no_sparse,
         )
 
-        header = build_diff_header(c1_ref, c2_ref)
-        print_message(
-            generate_project_output(
+        with timing.phase("render"):
+            header = build_diff_header(c1_ref, c2_ref)
+            output = generate_project_output(
                 project_diff, Detail.from_count(verbose), header=header
-            ),
-            type="Override",
-        )
+            )
+        print_message(output, type="Override")
+
+        timing.note(cache.describe())
 
     # error messages
     except typer.Exit as e:
@@ -192,7 +262,10 @@ def diff(
         raise typer.Exit(code=1)
     # cleans temporal data.
     finally:
-        cleanup_temp_data(c1_ref, c2_ref)
+        cleanup_temp_data()
+        report = timing.render()
+        if report:
+            typer.echo(report, err=True)
 
 
 if __name__ == "__main__":

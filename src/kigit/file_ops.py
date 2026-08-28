@@ -17,7 +17,8 @@ from kigit.constants import (
     STATS_TEMP_DIR,
     SUBDIR_FOR_DIFFS,
 )
-from kigit.git_operations import remove_worktree
+from kigit.git_operations import list_worktrees, remove_worktree
+from kigit.logger import get_logger
 
 
 def _find_first_file(
@@ -92,23 +93,27 @@ def should_ignore_path(path: Path) -> bool:
     return False
 
 
-def cleanup_temp_data(ref_1: str | None, ref_2: str | None):
-    """Deletes temporary data."""
-    if Path.exists(Path(SUBDIR_FOR_DIFFS)):
-        if ref_1:
-            p1 = Path(".") / SUBDIR_FOR_DIFFS / ref_1
-            if Path.exists(p1):
-                remove_worktree(Path("."), p1)
+def cleanup_temp_data(project_root: Path = Path(".")):
+    """Delete temporary data: registered worktrees first, then the directories.
 
-        if ref_2:
-            p2 = Path(".") / SUBDIR_FOR_DIFFS / ref_2
-            if Path.exists(p2):
-                remove_worktree(Path("."), p2)
+    Worktrees are found by asking git which ones it has under the temp directory,
+    rather than by rebuilding a path from the refs that created them. Rebuilding is
+    fragile - the two computations have to agree forever - and it can only ever clean
+    up after the run that is finishing, leaving anything a crashed run abandoned.
+    Asking git cleans up both.
 
-        rmtree(SUBDIR_FOR_DIFFS, ignore_errors=True)
+    Never raises. This runs in a `finally`, where an exception would replace whatever
+    actually went wrong with a confusing one from the cleanup.
+    """
+    logger = get_logger()
+    temp_root = (Path(project_root) / SUBDIR_FOR_DIFFS).resolve()
 
-    if Path.exists(Path(NETLIST_TEMP_DIR)):
-        rmtree(NETLIST_TEMP_DIR, ignore_errors=True)
+    for worktree in list_worktrees(project_root):
+        try:
+            if worktree.resolve() == temp_root or temp_root in worktree.resolve().parents:
+                remove_worktree(Path(project_root), worktree)
+        except Exception as error:  # cleanup must not mask the real failure
+            logger.warning("Could not remove worktree %s: %s", worktree, error)
 
-    if Path.exists(Path(STATS_TEMP_DIR)):
-        rmtree(STATS_TEMP_DIR, ignore_errors=True)
+    for directory in (SUBDIR_FOR_DIFFS, NETLIST_TEMP_DIR, STATS_TEMP_DIR):
+        rmtree(Path(project_root) / directory, ignore_errors=True)

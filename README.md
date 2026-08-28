@@ -163,6 +163,10 @@ formatting, ordering, and tool-generated metadata.
 | `--c2-ref` | `-c2` | *none* | Git reference used as the **second** state. When omitted, the first ref is compared against the **working-directory** schematic. When given, it must resolve in the repository. |
 | `--search-depth` | `-p` | `2` | How many directory levels to descend when locating the project, schematic, and board files. Must be a non-negative integer. |
 | `--search-directory` | `-d` | `.` | Root directory for the project, schematic, and board file lookup. Must be a path tracked in the repository. |
+| `--jobs` | `-j` | `4` | How many `kicad-cli` exports to run at once. `-j 1` runs them one at a time. |
+| `--no-cache` | | *(off)* | Re-export everything instead of reusing identical exports from earlier runs. |
+| `--no-sparse` | | *(off)* | Check out the whole repository for each compared state instead of just the project directory. |
+| `--timings` | | *(off)* | Print where the wall clock went, to stderr. |
 | `--verbose` | `-v` | *(off)* | Repeatable. `-v` names the components, nets and fields that changed, with each field's old and new value; `-vv` adds the per-pin detail. See [Detail levels](#detail-levels). |
 
 Behavior of the default invocation: with no `-c2`, `kigit diff` compares the first
@@ -486,6 +490,69 @@ search depth) and stops early with a clear message if any are invalid.
    categories, roll every impact tag up into the summary line, and print the report
    described in [Reading the output](#reading-the-output), including the board-level
    summary when applicable.
+
+---
+
+## Speed
+
+`kigit` spends nearly all of its time waiting for `kicad-cli`, which loads a large part
+of KiCad before it prints anything. A 0.0.7 run started it up to seven times. Most of
+those are now avoided rather than made faster.
+
+**Exports that cannot matter are not run.** Before anything is checked out, `kigit`
+hashes every file in the project directory in both states, using git's own content
+hashes so a commit and your uncommitted working tree are directly comparable. If they
+match, there is no diff to compute and `kicad-cli` is never started at all — which, in
+a repository where the hardware is one corner of a larger tree, is the most common
+outcome. If only the board changed, the netlist export is skipped; if only the
+schematic changed, the position and statistics exports are.
+
+The schematic side is gated on the whole project directory rather than on the
+`.kicad_sch` alone, because a netlist also depends on child sheets and on the net
+classes stored in the `.kicad_pro`. Untracked files count too: a sub-sheet you have
+drawn but not yet committed is something `kicad-cli` will read, so it has to be
+something `kigit` notices.
+
+**The exports that are needed run at the same time.** They are independent, so up to
+four run concurrently. `-j 1` restores one-at-a-time behaviour.
+
+**Identical exports are reused between runs.** Results are cached under your
+repository's git directory, addressed by content, so an entry is only ever reused for
+the exact bytes that produced it. The key also covers the `kicad-cli` version, so
+upgrading KiCad invalidates everything cached before it. Running `kigit diff`
+repeatedly while you edit therefore re-exports only the side you are actually
+changing. `--no-cache` bypasses it; `kigit cache clear` empties it.
+
+The cache lives inside `.git/`, so it never appears in `git status` and needs no
+`.gitignore` entry. Deleting the clone deletes the cache.
+
+**Checkouts are restricted to the project directory** where git supports it (2.25 and
+newer), rather than materialising the whole repository twice per run. Repository-root
+library tables are included, so this cannot change what KiCad resolves. `--no-sparse`
+turns it off.
+
+To see where a particular run went:
+
+```text
+$ kigit diff -c1 HEAD~1 --timings
+timings (wall clock):
+  verify                   0.1 ms
+  locate                   1.1 ms
+  snapshot                 3.2 ms
+  checkout:HEAD~1         10.9 ms
+  export:netlist:c1       56.4 ms
+  export:netlist:c2       56.2 ms
+  exports                 57.3 ms
+  ...
+  skipped exports: board unchanged
+  export cache: 2 hit(s), 0 miss(es)
+```
+
+The `exports` phase is wall-clock time for all exports together, so it being shorter
+than the sum of the individual ones is the concurrency showing up. `scripts/bench.py`
+runs a set of scenarios repeatedly if you want to compare two builds; measure on the
+machine that actually feels slow, since `kicad-cli` startup costs considerably more on
+Windows than on Linux.
 
 ---
 
