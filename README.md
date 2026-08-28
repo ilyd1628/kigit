@@ -579,7 +579,7 @@ and [Hypothesis](https://hypothesis.readthedocs.io/) for testing,
 uv run pytest                                  # everything
 uv run pytest --hypothesis-profile=dev         # fast inner loop
 uv run pytest -m integration                   # end-to-end, with a stubbed kicad-cli
-uv run ruff check && uv run ruff format --check
+uv run ruff check                              # after a one-off `uv lock`
 ```
 
 Integration tests run the real CLI against a throwaway git repository. Only

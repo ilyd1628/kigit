@@ -28,7 +28,7 @@ from strategies import (
 )
 
 from kigit.schematics_diff import (
-    NodeFlow,
+    _apply_ref_renames_to_net_name,
     compare_node_lists,
     correlate_node_flows,
     diff_components,
@@ -979,8 +979,6 @@ def test_swapped_reference_designators_do_not_chain_through_net_names():
     Applying the substitutions in sequence let a later one rewrite what an earlier one
     had just produced, collapsing both names onto the same reference.
     """
-    from kigit.schematics_diff import _apply_ref_renames_to_net_name
-
     rename_map = {"R1": "R2", "R2": "R1"}
 
     assert _apply_ref_renames_to_net_name("Net-(R1-Pad2)", rename_map) == "Net-(R2-Pad2)"
@@ -988,8 +986,6 @@ def test_swapped_reference_designators_do_not_chain_through_net_names():
 
 
 def test_net_name_rewriting_does_not_match_a_longer_reference():
-    from kigit.schematics_diff import _apply_ref_renames_to_net_name
-
     assert (
         _apply_ref_renames_to_net_name("Net-(R12-Pad1)", {"R1": "R9"})
         == "Net-(R12-Pad1)"
@@ -997,6 +993,4 @@ def test_net_name_rewriting_does_not_match_a_longer_reference():
 
 
 def test_net_name_rewriting_leaves_unrelated_names_alone():
-    from kigit.schematics_diff import _apply_ref_renames_to_net_name
-
     assert _apply_ref_renames_to_net_name("GND", {"R1": "R9"}) == "GND"

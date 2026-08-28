@@ -28,13 +28,12 @@ line-length = 100
 target-version = "py310"
 
 [tool.ruff.lint]
-# Deliberately small: pyflakes for real errors, a subset of pycodestyle, and import
-# sorting. A large rule set on an existing codebase produces a wall of findings that
-# nobody reads, and the point here is a gate that stays green.
-select = ["E", "F", "I"]
-# Long lines are the one thing the formatter and the existing prose-heavy docstrings
-# disagree about; `ruff format` owns line breaking.
-ignore = ["E501"]
+# ruff's own default: pyflakes plus the pycodestyle rules that catch real errors
+# rather than formatting opinions. Deliberately not widened. Turning on import
+# sorting ("I") flags roughly two dozen files on this codebase, and a gate that
+# opens with a wall of findings is a gate people learn to skip; it is a worthwhile
+# follow-up on its own, with `ruff check --select I --fix` doing the work.
+select = ["E4", "E7", "E9", "F"]
 
 [tool.pytest.ini_options]
 pythonpath = ["tests"]

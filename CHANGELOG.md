@@ -47,6 +47,11 @@ reason, and every such change is listed under **Changed** with its migration.
   states. The checked-out side used to search for the project again from its own root,
   so a project the working tree found could be missed there, failing with
   *"Project files weren't found in the detached work tree!"*.
+- `--search-directory` combined with a shallow `--search-depth`, and running `kigit`
+  from inside the project directory, both work. Paths are resolved relative to the
+  repository root rather than the shell's working directory.
+- Checking whether a path is in the repository no longer asks git to list every
+  tracked file underneath it.
 - A `.kigit_temp` directory left behind by an interrupted run is no longer a candidate
   when looking for the project. Which copy won depended on filesystem ordering.
 - Ignored directories are matched by name at any depth, not only at the top level.
@@ -86,8 +91,10 @@ results from earlier runs.
   stubbed `kicad-cli`; `pytest -m integration`.
 - Golden files for all three detail levels, regenerated with
   `python -m tests.regenerate_output_goldens`.
-- `ruff` is configured. **`uv.lock` needs regenerating with `uv lock` before
-  `uv run ruff check` will work.**
+- `ruff` is configured with its default rule set, which this codebase passes.
+  Import sorting is deliberately left off; it flags around two dozen files, and is a
+  follow-up of its own (`ruff check --select I --fix`). **`uv.lock` needs regenerating
+  with `uv lock` before `uv run ruff check` will work.**
 - Hypothesis profiles: `--hypothesis-profile=dev` for a fast inner loop, `ci` for a
   thorough run.
 

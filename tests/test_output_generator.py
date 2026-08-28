@@ -13,27 +13,35 @@ from kigit.board_stats_diff import BoardStatsDiff, StatDelta
 from kigit.constants import STATUS_MESSAGES
 from kigit.output_generator import (
     Detail,
+    _collect_impact_tags,
     _count,
     _format_node,
     generate_board_stats_output,
     generate_changed_section,
     generate_net_section,
     generate_output,
+    generate_placement_output,
     generate_project_output,
+    generate_renamed_components_section,
+    generate_renamed_section,
     generate_schematic_output,
+    generate_summary_block,
 )
 from kigit.project_diff import ProjectDiff
 from kigit.schematics_diff import (
+    ComponentRename,
     NetDiff,
     NetlistDiff,
     NetRename,
     SchematicDiff,
     diff_components,
     diff_netlists,
+    diff_placements,
 )
-from kigit.schematics_parser import ConnectivityIndex, Net, Node
+from kigit.constants import POSITION_DELTA_MM, ROTATION_DELTA_DEG
+from kigit.schematics_parser import Component, ConnectivityIndex, Net, Node, Placement
 
-from strategies import netlists, component_tuples, nodes
+from strategies import nodes
 
 _re_ANSI = re.compile(r"\x1b\[[0-9;]*m")
 
@@ -162,15 +170,11 @@ def test_added_net_and_changed_net_use_identical_node_format():
 
 def test_renamed_section_empty_is_blank():
     """No renames produces an empty string (so no section is emitted)."""
-    from kigit.output_generator import generate_renamed_section
-
     assert generate_renamed_section(frozenset()) == ""
 
 
 def test_renamed_section_shows_old_to_new():
     """A rename is rendered as 'OLD' -> 'NEW' under a Renamed Nets header."""
-    from kigit.output_generator import generate_renamed_section
-
     renamed = frozenset(
         {NetRename(old=_net("GND", ("R1", "1")), new=_net("GROUND", ("R1", "1")))}
     )
@@ -181,8 +185,6 @@ def test_renamed_section_shows_old_to_new():
 
 def test_renamed_section_lists_every_rename():
     """Multiple renames are all listed."""
-    from kigit.output_generator import generate_renamed_section
-
     renamed = frozenset(
         {
             NetRename(old=_net("A", ("R1", "1")), new=_net("A2", ("R1", "1"))),
@@ -367,11 +369,6 @@ def test_generate_project_output_missing_board_stats_is_handled_gracefully():
 
 
 # --- placement rendering ------------------------------------------------------
-
-from kigit.schematics_diff import PlacementChange, PlacementDiff, diff_placements
-from kigit.schematics_parser import Placement
-from kigit.output_generator import generate_placement_output, generate_project_output
-from kigit.constants import POSITION_DELTA_MM, ROTATION_DELTA_DEG
 
 _EMPTY_NET = NetlistDiff(
     added=frozenset(), removed=frozenset(), changed=frozenset(), renamed=frozenset()
@@ -656,9 +653,6 @@ def test_generate_flow_section_empty_is_blank():
 
 # --- summary block and impact roll-up -------------------------------------------
 
-from kigit.output_generator import _collect_impact_tags, generate_summary_block
-from kigit.schematics_parser import Component
-
 
 def _summary_component(ref, uuid, value):
     return Component(
@@ -686,9 +680,6 @@ def _lt1762_project_diff():
 
 def test_renamed_component_section_flags_a_rewired_rename():
     """The caveat rides on the same line as the claim, so it cannot be missed."""
-    from kigit.output_generator import generate_renamed_components_section
-    from kigit.schematics_diff import ComponentRename
-
     renamed = (
         ComponentRename(
             old=_summary_component("R42", "u-r42", "32k"),
@@ -701,9 +692,6 @@ def test_renamed_component_section_flags_a_rewired_rename():
 
 
 def test_renamed_component_section_omits_the_flag_for_a_pure_rename():
-    from kigit.output_generator import generate_renamed_components_section
-    from kigit.schematics_diff import ComponentRename
-
     renamed = (
         ComponentRename(
             old=_summary_component("R42", "u-r42", "32k"),

@@ -339,11 +339,38 @@ def commit_exists_in_repo(ref: str, root_path: Path = Path(".")) -> bool:
 
 
 def path_exists_in_repo(path: Path, root_path: Path = Path(".")) -> bool:
+    """Whether `path` is somewhere kigit could look for a project.
+
+    The cheap question is asked first. `git cat-file -e HEAD:<path>` is a single walk
+    down the commit's tree, and it answers for every path that has been committed,
+    which is nearly all of them.
+
+    Only if that fails does the index get consulted, and its output is discarded at
+    the OS rather than read back: `git ls-files --error-unmatch <dir>` answers by
+    printing every tracked file below the directory, so on a large repository 0.0.7
+    was piping a list of the entire tree into Python purely to look at an exit code.
+    """
+    posix_path = Path(path).as_posix()
+    tree_path = "" if posix_path in (".", "") else posix_path
+
     try:
-        result = subprocess.run(
-            ["git", "ls-files", "--error-unmatch", path],
+        probe = subprocess.run(
+            ["git", "cat-file", "-e", f"HEAD:{tree_path}"],
             cwd=root_path.as_posix(),
             capture_output=True,
+        )
+        if probe.returncode == 0:
+            return True
+    except FileNotFoundError:
+        return False
+
+    # Tracked but not yet committed, or a repository with no commits at all.
+    try:
+        result = subprocess.run(
+            ["git", "ls-files", "--error-unmatch", "--", path],
+            cwd=root_path.as_posix(),
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
         )
         return result.returncode == 0
     except FileNotFoundError:

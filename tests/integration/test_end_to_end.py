@@ -248,3 +248,51 @@ def test_real_kicad_cli_exports_a_parseable_netlist(tmp_path):
     model = parse_schematic_model(output.read_text(encoding="utf-8"))
     assert model.components
     assert model.connectivity.has_data
+
+
+# --- search directory and depth ---------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        ["-d", "hw/board", "-p", "0"],
+        ["-d", "hw", "-p", "1"],
+        ["-d", "hw/board"],
+        ["-p", "5"],
+    ],
+)
+def test_search_directory_and_depth_apply_to_both_states(
+    project, fake_kicad_cli, run, args
+):
+    """0.0.7 applied -d and -p to the working tree only.
+
+    The checked-out side searched again from its own root with a depth budget measured
+    from somewhere else, so `-d hw/board -p 0` found the project on one side and
+    failed on the other with "Project files weren't found in the detached work tree!".
+    """
+    result = run("diff", "-c1", "HEAD~1", "-c2", "HEAD", *args)
+
+    assert result.exit_code == 0, _text(result)
+    assert "2 components changed" in _text(result)
+
+
+def test_running_from_inside_the_project_directory_works(
+    project, fake_kicad_cli, run, monkeypatch
+):
+    """Paths are resolved relative to the repository root, not the shell's cwd."""
+    monkeypatch.chdir(project.root / project.SUBDIR)
+
+    result = run("diff", "-c1", "HEAD~1", "-c2", "HEAD", "-p", "0")
+
+    assert result.exit_code == 0, _text(result)
+    assert "2 components changed" in _text(result)
+
+
+def test_a_search_directory_outside_the_repository_is_rejected(
+    project, fake_kicad_cli, run
+):
+    result = run("diff", "-d", "no/such/place")
+
+    assert result.exit_code != 0
+    assert fake_kicad_cli.exports() == []
