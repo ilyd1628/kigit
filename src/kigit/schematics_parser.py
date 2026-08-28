@@ -5,8 +5,9 @@
 
 import csv
 import io
+import re
 from dataclasses import dataclass, field
-from typing import Optional
+from typing import Mapping, Optional
 import xml.etree.ElementTree as ET
 
 from kigit.constants import IGNORED_COMPONENT_PROPERTIES
@@ -58,6 +59,102 @@ class Netlist:
     nets: tuple["Net", ...]
 
 
+def is_unconnected(net: "Net") -> bool:
+    """True for KiCad's `unconnected-*` pseudo-nets, which carry no connectivity."""
+    return net.name.startswith("unconnected-")
+
+
+# Placeholder substituted for a component's own reference inside an auto-generated
+# net name. NUL cannot occur in a KiCad net name, so it can never collide.
+_OWN_REF_PLACEHOLDER = "\x00"
+
+
+def canonical_net_name(name: str, own_ref: str) -> str:
+    """Blank out `own_ref` where it is embedded in an auto-generated net name.
+
+    KiCad names an unnamed net after a pin on it, so the name moves with the
+    reference designator: the very same wire is called `Net-(R42-Pad2)` before a
+    re-annotation and `Net-(R14-Pad2)` after it. Comparing raw names would
+    therefore reject exactly the renames we most want to recognise. Replacing the
+    component's *own* reference with a placeholder makes both spellings equal
+    while leaving every other net name - including one named after a *different*
+    component - untouched, so the comparison stays strict everywhere else.
+    """
+    if not own_ref:
+        return name
+    return re.sub(
+        r"\(" + re.escape(own_ref) + r"-", "(" + _OWN_REF_PLACEHOLDER + "-", name
+    )
+
+
+class ConnectivityIndex:
+    """Which nets each component's pins sit on: the evidence a rename claim needs.
+
+    A component's signature is the set of `(pin, net)` pairs it participates in,
+    with its own reference canonicalised out of auto-generated net names. Two
+    components with equal signatures are wired identically; that is the property
+    `diff_components` requires before it will call a delete-and-recreate a rename.
+
+    `unconnected-*` pseudo-nets are excluded, so a pin that is simply not wired
+    contributes nothing rather than contributing a name that moves with the ref.
+    """
+
+    __slots__ = ("_by_ref",)
+
+    def __init__(self, by_ref: Mapping[str, frozenset[tuple[str, str]]]) -> None:
+        self._by_ref = dict(by_ref)
+
+    @classmethod
+    def from_netlist(cls, netlist: Netlist) -> "ConnectivityIndex":
+        """Build the index from a parsed netlist, canonicalising as it goes."""
+        raw: dict[str, set[tuple[str, str]]] = {}
+        for net in netlist.nets:
+            if is_unconnected(net):
+                continue
+            for node in net.nodes:
+                raw.setdefault(node.ref, set()).add((node.pin, net.name))
+        return cls(
+            {
+                ref: frozenset(
+                    (pin, canonical_net_name(net_name, ref)) for pin, net_name in pads
+                )
+                for ref, pads in raw.items()
+            }
+        )
+
+    @classmethod
+    def empty(cls) -> "ConnectivityIndex":
+        """An index that knows nothing.
+
+        Every signature is empty, which callers must read as "no evidence" rather
+        than as "identically wired" - so a diff run without connectivity declines
+        to promote heuristic matches to renames instead of guessing.
+        """
+        return cls({})
+
+    @property
+    def has_data(self) -> bool:
+        """True when this index was built from a netlist that had connected nets.
+
+        Distinguishes "we have no connectivity information" from "this particular
+        part has no pins", which are the same empty signature but opposite verdicts:
+        the first is missing evidence, the second is evidence of nothing to check.
+        """
+        return bool(self._by_ref)
+
+    def signature(self, ref: str) -> frozenset[tuple[str, str]]:
+        """Canonical `(pin, net)` pairs for `ref`; empty when it has no connections."""
+        return self._by_ref.get(ref, frozenset())
+
+    def __eq__(self, other: object) -> bool:
+        if not isinstance(other, ConnectivityIndex):
+            return NotImplemented
+        return self._by_ref == other._by_ref
+
+    def __repr__(self) -> str:
+        return f"ConnectivityIndex({len(self._by_ref)} refs)"
+
+
 @dataclass(frozen=True)
 class Placement:
     """A component's physical placement on the board, from the position (pick-and-place) file.
@@ -76,8 +173,11 @@ class Placement:
 
 def parse_netlist_from_xml(xml: str) -> Netlist:
     """parses the xml of a KiCad schematic file."""
-    # root is an element tree from the given xml.
-    root = ET.fromstring(xml)
+    return _netlist_from_root(ET.fromstring(xml))
+
+
+def _netlist_from_root(root: ET.Element) -> Netlist:
+    """Read the `<nets>` section of an already-parsed netlist XML tree."""
     nets_tag = root.find("nets")
     # If no nets are found an error is raised.
     if nets_tag is None:
@@ -111,7 +211,11 @@ def parse_netlist_from_xml(xml: str) -> Netlist:
 
 def parse_components_from_xml(xml: str) -> tuple["Component", ...]:
     """Parses the <components> section of a KiCad netlist XML independently of nets."""
-    root = ET.fromstring(xml)
+    return _components_from_root(ET.fromstring(xml))
+
+
+def _components_from_root(root: ET.Element) -> tuple["Component", ...]:
+    """Read the `<components>` section of an already-parsed netlist XML tree."""
     components_tag = root.find("components")
     if components_tag is None:
         return ()
@@ -158,6 +262,34 @@ def parse_components_from_xml(xml: str) -> tuple["Component", ...]:
         )
 
     return tuple(components)
+
+
+@dataclass(frozen=True)
+class SchematicModel:
+    """One side of a comparison, parsed exactly once.
+
+    Components, nets and connectivity all come out of the same netlist export, so
+    reading them together avoids building the element tree twice (each of the two
+    public `parse_*_from_xml` helpers builds its own) and, more importantly, keeps
+    the three views provably consistent with each other: the connectivity index a
+    rename claim is checked against is the one derived from the very netlist that
+    the net diff will report on.
+    """
+
+    components: tuple[Component, ...]
+    netlist: Netlist
+    connectivity: ConnectivityIndex
+
+
+def parse_schematic_model(xml: str) -> SchematicModel:
+    """Parse one netlist export into components, nets and a connectivity index."""
+    root = ET.fromstring(xml)
+    netlist = _netlist_from_root(root)
+    return SchematicModel(
+        components=_components_from_root(root),
+        netlist=netlist,
+        connectivity=ConnectivityIndex.from_netlist(netlist),
+    )
 
 
 def _to_float(value: str | None) -> float:

@@ -48,7 +48,8 @@ For **components** it reports parts that were **added**, **removed**, **changed*
 (value, footprint, sourcing fields, documentation, ...), and **renamed**. A pure
 re-annotation - `R42` becoming `R14` with everything else identical - is reported as
 one rename, and is *also* fed into the net comparison, so a renamed part does not
-show up as fake rewiring on every net it touches.
+show up as fake rewiring on every net it touches. A rename is only claimed when it
+can be substantiated; see [When a change counts as a rename](#when-a-change-counts-as-a-rename).
 
 For **nets** it reports nets that were **added**, **removed**, **changed** (pins
 added, removed, or modified; net-class changes), and **renamed** (a net whose
@@ -293,6 +294,53 @@ So if a section seems to be "missing", nothing was dropped — the whole story o
 those nets is told in the narrative, and repeating it would only make the output
 longer, not clearer.
 
+### When a change counts as a rename
+
+Calling something a rename is a claim about identity, so `kigit` only makes it when
+it can back it up. There are two ways it can.
+
+**The part kept its KiCad identity.** KiCad preserves a symbol's UUID across
+re-annotation, so `R42` becoming `R14` with the same UUID *is* the same part. This is
+reported as a rename regardless of anything else that changed. If the part also moved
+onto different nets in the same commit, the rename stands and carries a caveat:
+
+```text
+Renamed Components:
+    R42 -> R14 (32k)  [also rewired]
+```
+
+The alternative would be to report it as one removal plus one addition, which would
+throw away the one thing known for certain. The `rewired` tag also appears on the
+summary's `! impact:` line, so the caveat is visible without `--verbose`.
+
+**The part was deleted and recreated, but is demonstrably the same one.** Here there
+is no shared identity, so a rename is an inference and has to be earned. All of the
+following must hold:
+
+- exactly one candidate on each side shares the same value, footprint, library,
+  symbol and sheet, so two interchangeable parts are never mis-paired; **and**
+- both sit on the same nets, on the same pins.
+
+A part deleted in one corner of a sheet and a same-valued part created in another, on
+different nets, is *not* a rename. It is one removal and one addition, and that is how
+it is reported. On a board with a dozen identical 100n capacitors, "same part number"
+is far too weak a signal on its own; being on the same nets is what makes it the same
+capacitor rather than merely a similar one.
+
+Two details worth knowing:
+
+- Nets that KiCad names automatically embed a reference designator, so the same wire
+  is `Net-(R42-Pad2)` before a re-annotation and `Net-(R14-Pad2)` after it. `kigit`
+  accounts for this, so a genuine rename is not rejected just because its own net
+  names followed it.
+- A part with no pads (a mounting hole, a fiducial) has no connectivity to compare,
+  so the unambiguous-match rule decides on its own.
+
+**Known limitation.** Components are compared before nets, so a rename cannot see
+*net* renames. If a part is re-annotated in the same commit that a net it sits on is
+renamed, the connectivity check fails and the part is reported as removed and added.
+This errs toward under-claiming, which is the safer direction.
+
 ### Properties and impact tags
 
 Two kinds of annotations appear on entries, answering different questions:
@@ -310,6 +358,7 @@ Two kinds of annotations appear on entries, answering different questions:
 | `pin-function-changed` / `pin-type-changed` | a pin is now reported with a different function or electrical type |
 | `value-change` | a component's value changed (e.g. 10k → 4.7k) |
 | `footprint-change` | a component's footprint changed |
+| `rewired` | a renamed component also changed which nets it sits on |
 | `component-moved`, `component-rotated`, `side-changed` | board placement changed |
 | `documentation-change`, `metadata-change` | datasheet, description, or similar paperwork |
 
@@ -379,9 +428,10 @@ search depth) and stops early with a clear message if any are invalid.
    rotation, side); and parse the board stats JSON into a matching model of
    board/pad/via/component counts and measurements.
 5. **Diff** — compare components first (added / removed / changed, plus renames: the
-   same symbol with only its reference changed, or a deleted-and-recreated but
-   otherwise identical part). The rename map feeds the net comparison, so a renamed
-   part is not read as rewiring. Then compute added / removed / changed / renamed
+   same symbol with only its reference changed, or a deleted-and-recreated part that
+   is identical *and* identically wired — see
+   [When a change counts as a rename](#when-a-change-counts-as-a-rename)). The rename
+   map feeds the net comparison, so a renamed part is not read as rewiring. Then compute added / removed / changed / renamed
    nets, ignoring net codes and `unconnected-*` nets, and correlate pins that moved
    between nets into splits, merges, and moves. When a board file is present, also
    diff placements by reference designator, flagging moves past the position

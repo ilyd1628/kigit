@@ -20,7 +20,14 @@ from kigit.board_parser import (
     Pads,
     Vias,
 )
-from kigit.schematics_parser import Node, Net, Netlist, Component, Placement
+from kigit.schematics_parser import (
+    Component,
+    ConnectivityIndex,
+    Net,
+    Netlist,
+    Node,
+    Placement,
+)
 
 REFS = st.sampled_from(["R1", "R2", "C1", "U1", "U2", "J1"])
 PINS = st.sampled_from(["1", "2", "3", "4"])
@@ -104,6 +111,21 @@ def netlists(draw, with_unconnected=False):
         for i, name in enumerate(names)
     )
     return Netlist(nets=nets)
+
+
+def connectivity_indexes(with_unconnected=False):
+    """A ConnectivityIndex built from a drawn Netlist, exactly as production does.
+
+    Going through `from_netlist` rather than constructing the mapping directly keeps
+    the canonicalisation of auto-generated net names inside the property tests, so a
+    regression there cannot hide behind a hand-built index.
+
+    REFS and COMPONENT_REFS deliberately overlap (R1, C1, U1, J1), so a drawn index
+    and a drawn component tuple usually talk about some of the same parts.
+    """
+    return netlists(with_unconnected=with_unconnected).map(
+        ConnectivityIndex.from_netlist
+    )
 
 
 # --- board (pcb) stats strategies -----------------------------------------

@@ -15,9 +15,8 @@ from kigit.schematics_diff import (
     diff_placements,
 )
 from kigit.schematics_parser import (
-    parse_components_from_xml,
-    parse_netlist_from_xml,
     parse_placements_from_csv,
+    parse_schematic_model,
 )
 
 
@@ -48,23 +47,20 @@ def _diff_board(
 
 def process_sch_file(c1_sch_path: Path, c2_sch_path: Path) -> dict:
     # builds and parses xml through the KiCad cli of the sch.
-    c1_netlist_xml = export_netlist(c1_sch_path)
-    c2_netlist_xml = export_netlist(c2_sch_path)
+    c1 = parse_schematic_model(export_netlist(c1_sch_path))
+    c2 = parse_schematic_model(export_netlist(c2_sch_path))
 
     # Component diff first: its renames feed the netlist diff so a renamed component
-    # does not read as spurious node add/remove on every net it touches.
+    # does not read as spurious node add/remove on every net it touches. The
+    # connectivity indexes come from the same parse, so the wiring a rename is
+    # checked against is exactly the wiring the netlist diff will report on.
     schematic_diff = diff_components(
-        parse_components_from_xml(c1_netlist_xml),
-        parse_components_from_xml(c2_netlist_xml),
+        c1.components, c2.components, c1.connectivity, c2.connectivity
     )
 
     rename_map = {r.old.ref: r.new.ref for r in schematic_diff.renamed}
 
-    netlist_diff = diff_netlists(
-        parse_netlist_from_xml(c1_netlist_xml),
-        parse_netlist_from_xml(c2_netlist_xml),
-        rename_map,
-    )
+    netlist_diff = diff_netlists(c1.netlist, c2.netlist, rename_map)
 
     return {"net": netlist_diff, "schematic": schematic_diff}
 

@@ -121,6 +121,7 @@ _IMPACT_TAG_SEVERITY = (
     "connectivity-increased",
     "node-removed",
     "node-added",
+    "rewired",
     "pin-function-changed",
     "pin-type-changed",
     "electrical-spec-change",
@@ -575,9 +576,12 @@ def generate_renamed_components_section(renamed: tuple[ComponentRename, ...]) ->
         typer.style("Renamed Components:", fg=typer.colors.BRIGHT_MAGENTA, bold=True)
     ]
     for rename in sorted(renamed, key=lambda r: (r.old.ref, r.new.ref)):
+        # The caveat rides on the same line as the claim it qualifies: a reader who
+        # sees the rename must not be able to miss that the part also moved nets.
+        caveat = "  [also rewired]" if "rewired" in rename.impact_tags else ""
         lines.append(
             typer.style(
-                f"\t{rename.old.ref} -> {rename.new.ref} ({rename.new.value})",
+                f"\t{rename.old.ref} -> {rename.new.ref} ({rename.new.value}){caveat}",
                 fg=typer.colors.BRIGHT_MAGENTA,
             )
         )
@@ -1006,6 +1010,7 @@ def _collect_impact_tags(project_diff: ProjectDiff) -> tuple[str, ...]:
     seen: set = set()
     for tag_groups in (
         (diff.impact_tags for diff in project_diff.schematic.changed),
+        (rename.impact_tags for rename in project_diff.schematic.renamed),
         (structure.impact_tags for structure in project_diff.netlist.flows),
         (diff.impact_tags for diff in project_diff.netlist.changed),
         (change.impact_tags for change in project_diff.placement.changed),

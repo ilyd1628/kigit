@@ -8,7 +8,15 @@ from collections import defaultdict
 from dataclasses import dataclass
 
 from kigit.constants import MAX_CLUSTER_NETS_FOR_NARRATIVE
-from kigit.schematics_parser import Component, Net, Netlist, Node, Placement
+from kigit.schematics_parser import (
+    Component,
+    ConnectivityIndex,
+    Net,
+    Netlist,
+    Node,
+    Placement,
+    is_unconnected,
+)
 from kigit.semantic_categorization import (
     classify_change_impact,
     classify_component_change_impact,
@@ -119,10 +127,17 @@ class ComponentDiff:
 
 @dataclass(frozen=True)
 class ComponentRename:
-    """A component whose reference designator changed but which is otherwise the same part."""
+    """A component whose reference designator changed but which is otherwise the same part.
+
+    `impact_tags` carries `rewired` when the part kept its KiCad identity across the
+    rename but no longer sits on the same nets. Demoting such a part to a plain
+    add/remove would throw away the fact that it is the same instance, so the rename
+    is reported and the caveat travels with it.
+    """
 
     old: Component
     new: Component
+    impact_tags: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -185,9 +200,9 @@ def _match_renames(removed, added):
     return frozenset(renames), leftover_removed, leftover_added
 
 
-def _is_unconnected(net):
-    """Looks if a net is not connected."""
-    return net.name.startswith("unconnected-")
+# Kept as a module-local alias: the predicate now lives beside the parser, so the
+# connectivity index and the net diff cannot drift apart on what counts as wired.
+_is_unconnected = is_unconnected
 
 
 def _apply_ref_renames_to_net_name(name: str, rename_map: dict) -> str:
@@ -470,9 +485,29 @@ def get_component_changes(
 
 
 def diff_components(
-    old: tuple[Component, ...], new: tuple[Component, ...]
+    old: tuple[Component, ...],
+    new: tuple[Component, ...],
+    old_connectivity: ConnectivityIndex,
+    new_connectivity: ConnectivityIndex,
 ) -> SchematicDiff:
-    """Compare two component collections, keyed by UUID so re-annotation survives."""
+    """Compare two component collections, keyed by UUID so re-annotation survives.
+
+    Renames are found on two tracks with deliberately different standards of proof:
+
+    * **Case A, identity-backed.** The same KiCad UUID with only its reference
+      changed *is* the same symbol instance; no further evidence is needed or
+      possible. If it also moved to different nets it stays a rename and is tagged
+      `rewired` rather than being demoted, because demoting it would delete the
+      one fact we know for certain.
+    * **Case B, heuristic.** A part that was deleted on one side and created on the
+      other has no shared identity, so a rename there is an inference. It must be
+      an unambiguous 1:1 match *and* be wired identically before it is claimed;
+      see `_match_component_renames`.
+
+    The connectivity indexes are required rather than optional so that no caller can
+    silently inherit the un-evidenced behaviour. Passing `ConnectivityIndex.empty()`
+    is an explicit statement that no wiring is known, and it makes Case B decline.
+    """
     old_map = {c.uuid: c for c in old}
     new_map = {c.uuid: c for c in new}
 
@@ -494,16 +529,24 @@ def diff_components(
             )
         )
 
-    # Case A - a pure rename.
+    # Case A - a pure rename, backed by a stable UUID.
     uuid_stable_renames = tuple(
-        ComponentRename(old=cd.old, new=cd.new)
+        ComponentRename(
+            old=cd.old,
+            new=cd.new,
+            impact_tags=_rename_impact_tags(
+                cd.old, cd.new, old_connectivity, new_connectivity
+            ),
+        )
         for cd in changed
         if tuple(fc.field for fc in cd.changes) == ("ref",)
     )
     changed = [cd for cd in changed if tuple(fc.field for fc in cd.changes) != ("ref",)]
 
-    # Case B - UUID churned (delete + recreate).
-    churn_renames, removed, added = _match_component_renames(removed, added)
+    # Case B - UUID churned (delete + recreate), so the match must be earned.
+    churn_renames, removed, added = _match_component_renames(
+        removed, added, old_connectivity, new_connectivity
+    )
 
     return SchematicDiff(
         added=added,
@@ -527,11 +570,76 @@ def _component_identity_signature(component: Component) -> tuple:
     )
 
 
-def _match_component_renames(removed, added):
-    """Pair leftover removed+added components 1:1 by identity signature.
+def _wiring_matches(
+    old: Component,
+    new: Component,
+    old_connectivity: ConnectivityIndex,
+    new_connectivity: ConnectivityIndex,
+) -> bool:
+    """True when two components sit on the same nets, on the same pins.
 
-    Only an unambiguous match (exactly one candidate each side) becomes a rename, so two
-    identical parts are never mis-paired. Returns renames plus the still-genuine add/remove.
+    Three cases, in order:
+
+    * **No index at all.** Nothing can be substantiated, so nothing is claimed.
+    * **A part with no pads** (mounting hole, fiducial, logo). Connectivity has no
+      opinion about it, so the caller's own 1:1 rule is left to decide. Comparing
+      "empty equals empty" here would let every such part rename freely.
+    * **Everything else.** The canonical `(pin, net)` sets must be equal. Pin-level
+      rather than net-level: a polarised part reconnected end-for-end sits on the
+      same two nets but is a different circuit, and reads as add + remove.
+    """
+    if not (old_connectivity.has_data or new_connectivity.has_data):
+        return False
+
+    old_signature = old_connectivity.signature(old.ref)
+    new_signature = new_connectivity.signature(new.ref)
+    if not old_signature and not new_signature:
+        return True
+
+    return old_signature == new_signature
+
+
+def _rename_impact_tags(
+    old: Component,
+    new: Component,
+    old_connectivity: ConnectivityIndex,
+    new_connectivity: ConnectivityIndex,
+) -> tuple[str, ...]:
+    """`('rewired',)` when an identity-backed rename also changed the part's nets."""
+    if not (old_connectivity.has_data or new_connectivity.has_data):
+        return ()
+
+    old_signature = old_connectivity.signature(old.ref)
+    new_signature = new_connectivity.signature(new.ref)
+    if not old_signature and not new_signature:
+        return ()
+
+    return () if old_signature == new_signature else ("rewired",)
+
+
+def _match_component_renames(
+    removed,
+    added,
+    old_connectivity: ConnectivityIndex,
+    new_connectivity: ConnectivityIndex,
+):
+    """Pair leftover removed+added components 1:1 by identity and by wiring.
+
+    Two independent conditions, both required:
+
+    1. **Unambiguous identity match.** Exactly one candidate on each side shares the
+       identity signature (value, footprint, library, part, sheet), so two identical
+       parts are never mis-paired.
+    2. **Identical wiring.** The pair sits on the same nets, on the same pins.
+
+    Condition 2 is what stops a part deleted in one corner of the sheet and a
+    same-valued part created in another - on different nets - from being narrated as
+    one rename. Without shared identity, "same part number" is far too weak a signal
+    on a board where a dozen 100n capacitors are interchangeable; being on the same
+    nets is what makes it the *same* capacitor rather than merely a similar one.
+
+    Anything rejected here falls back into the returned add/remove tuples, so the
+    counters correct themselves with no further bookkeeping.
     """
     removed_by_sig = defaultdict(list)
     for component in removed:
@@ -544,10 +652,13 @@ def _match_component_renames(removed, added):
     matched_old, matched_new = set(), set()
     for signature, olds in removed_by_sig.items():
         news = added_by_sig.get(signature, [])
-        if len(olds) == 1 and len(news) == 1 and olds[0].ref != news[0].ref:
-            renames.append(ComponentRename(old=olds[0], new=news[0]))
-            matched_old.add(olds[0].uuid)
-            matched_new.add(news[0].uuid)
+        if len(olds) != 1 or len(news) != 1 or olds[0].ref == news[0].ref:
+            continue
+        if not _wiring_matches(olds[0], news[0], old_connectivity, new_connectivity):
+            continue
+        renames.append(ComponentRename(old=olds[0], new=news[0]))
+        matched_old.add(olds[0].uuid)
+        matched_new.add(news[0].uuid)
 
     leftover_removed = tuple(c for c in removed if c.uuid not in matched_old)
     leftover_added = tuple(c for c in added if c.uuid not in matched_new)

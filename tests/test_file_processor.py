@@ -13,7 +13,7 @@ import json
 from pathlib import Path
 
 import kigit.file_processor as file_processor
-from kigit.schematics_parser import Netlist
+from kigit.schematics_parser import ConnectivityIndex, Netlist, SchematicModel
 
 EMPTY_NETLIST_XML = "<export><components></components><nets></nets></export>"
 
@@ -33,9 +33,14 @@ def _patch_worktree_and_sch(monkeypatch):
         file_processor, "add_worktree_detached", lambda ref: Path(f"/wt/{ref}")
     )
     monkeypatch.setattr(file_processor, "export_netlist", lambda p: EMPTY_NETLIST_XML)
-    monkeypatch.setattr(file_processor, "parse_components_from_xml", lambda xml: ())
     monkeypatch.setattr(
-        file_processor, "parse_netlist_from_xml", lambda xml: Netlist(nets=())
+        file_processor,
+        "parse_schematic_model",
+        lambda xml: SchematicModel(
+            components=(),
+            netlist=Netlist(nets=()),
+            connectivity=ConnectivityIndex.empty(),
+        ),
     )
 
 

@@ -11,10 +11,15 @@ from hypothesis import given
 import pytest
 
 from kigit.schematics_parser import (
+    ConnectivityIndex,
+    Net,
     Netlist,
-    parse_netlist_from_xml,
+    canonical_net_name,
+    is_unconnected,
     parse_components_from_xml,
+    parse_netlist_from_xml,
     parse_placements_from_csv,
+    parse_schematic_model,
 )
 
 from strategies import netlists, placement_tuples
@@ -140,3 +145,95 @@ def test_parse_placements_skips_blank_rows_and_lowercases_side():
     placements = parse_placements_from_csv(csv_text)
     assert len(placements) == 1
     assert placements[0].side == "top"
+
+
+# --- connectivity index -----------------------------------------------------------
+
+
+def test_canonical_net_name_blanks_out_only_the_own_reference():
+    """The component's own ref is placeholder-substituted; other refs are untouched."""
+    assert canonical_net_name("Net-(R42-Pad2)", "R42") == canonical_net_name(
+        "Net-(R14-Pad2)", "R14"
+    )
+    assert canonical_net_name("Net-(U1-ADJ)", "R42") == "Net-(U1-ADJ)"
+    assert canonical_net_name("GND", "R42") == "GND"
+
+
+def test_canonical_net_name_does_not_match_a_longer_reference():
+    """'R1' must not canonicalise a net named after 'R12'."""
+    assert canonical_net_name("Net-(R12-Pad1)", "R1") == "Net-(R12-Pad1)"
+
+
+def test_canonical_net_name_tolerates_an_empty_reference():
+    """An empty ref would otherwise build a regex matching every '(' in the name."""
+    assert canonical_net_name("Net-(R1-Pad1)", "") == "Net-(R1-Pad1)"
+
+
+def test_is_unconnected_matches_kicads_pseudo_nets():
+    net = Net(code="1", name="unconnected-(R1-Pad1)", net_class="", nodes=())
+    assert is_unconnected(net)
+    assert not is_unconnected(Net(code="1", name="GND", net_class="", nodes=()))
+
+
+def _one_net_xml() -> str:
+    return (
+        "<export><components>"
+        '<comp ref="R1"><value>10k</value><tstamps>u1</tstamps></comp>'
+        "</components><nets>"
+        '<net code="1" name="GND"><node ref="R1" pin="1" pintype="passive"/></net>'
+        '<net code="2" name="Net-(R1-Pad2)">'
+        '<node ref="R1" pin="2" pintype="passive"/></net>'
+        '<net code="3" name="unconnected-(R1-Pad3)">'
+        '<node ref="R1" pin="3" pintype="passive"/></net>'
+        "</nets></export>"
+    )
+
+
+def test_connectivity_index_excludes_unconnected_nets():
+    index = ConnectivityIndex.from_netlist(parse_netlist_from_xml(_one_net_xml()))
+    pins = {pin for pin, _ in index.signature("R1")}
+    assert pins == {"1", "2"}
+
+
+def test_connectivity_index_canonicalises_at_build_time():
+    index = ConnectivityIndex.from_netlist(parse_netlist_from_xml(_one_net_xml()))
+    assert ("2", "Net-(R1-Pad2)") not in index.signature("R1")
+
+
+def test_connectivity_index_of_an_unknown_ref_is_empty():
+    index = ConnectivityIndex.from_netlist(parse_netlist_from_xml(_one_net_xml()))
+    assert index.signature("Q99") == frozenset()
+
+
+def test_empty_connectivity_index_reports_no_data():
+    assert not ConnectivityIndex.empty().has_data
+    assert ConnectivityIndex.from_netlist(
+        parse_netlist_from_xml(_one_net_xml())
+    ).has_data
+
+
+def test_an_index_of_only_unconnected_nets_reports_no_data():
+    """Nothing is wired, so there is genuinely no evidence to reason from."""
+    xml = (
+        "<export><nets>"
+        '<net code="1" name="unconnected-(R1-Pad1)">'
+        '<node ref="R1" pin="1" pintype="passive"/></net>'
+        "</nets></export>"
+    )
+    assert not ConnectivityIndex.from_netlist(parse_netlist_from_xml(xml)).has_data
+
+
+def test_parse_schematic_model_agrees_with_the_single_section_parsers():
+    """One tree, three views - and the views must match what the old helpers give."""
+    xml = _one_net_xml()
+    model = parse_schematic_model(xml)
+
+    assert model.components == parse_components_from_xml(xml)
+    assert model.netlist == parse_netlist_from_xml(xml)
+    assert model.connectivity == ConnectivityIndex.from_netlist(model.netlist)
+
+
+@given(netlists())
+def test_parse_schematic_model_round_trips_the_netlist(netlist):
+    model = parse_schematic_model(_to_xml(netlist))
+    assert model.netlist == netlist

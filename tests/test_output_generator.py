@@ -6,7 +6,7 @@
 import re
 
 from hypothesis import given
-from strategies import component_tuples, netlists
+from strategies import component_tuples, connectivity_indexes, netlists
 
 from kigit.board_parser import Measurement
 from kigit.board_stats_diff import BoardStatsDiff, StatDelta
@@ -30,7 +30,7 @@ from kigit.schematics_diff import (
     diff_components,
     diff_netlists,
 )
-from kigit.schematics_parser import Net, Node
+from kigit.schematics_parser import ConnectivityIndex, Net, Node
 
 from strategies import netlists, component_tuples, nodes
 
@@ -246,9 +246,9 @@ def test_renamed_section_coexists_with_other_sections():
     assert "'X' -> 'Y'" in out
 
 
-@given(component_tuples, component_tuples)
-def test_generate_schematic_output_is_total(old, new):
-    diff = diff_components(old, new)
+@given(component_tuples, component_tuples, connectivity_indexes(), connectivity_indexes())
+def test_generate_schematic_output_is_total(old, new, old_conn, new_conn):
+    diff = diff_components(old, new, old_conn, new_conn)
     assert isinstance(generate_schematic_output(diff, verbose=False), str)
     assert isinstance(generate_schematic_output(diff, verbose=True), str)
 
@@ -257,7 +257,12 @@ def test_generate_schematic_output_is_total(old, new):
 def test_generate_project_output_is_total(old_nets, new_nets, old_comps, new_comps):
     project = ProjectDiff(
         netlist=diff_netlists(old_nets, new_nets),
-        schematic=diff_components(old_comps, new_comps),
+        schematic=diff_components(
+            old_comps,
+            new_comps,
+            ConnectivityIndex.from_netlist(old_nets),
+            ConnectivityIndex.from_netlist(new_nets),
+        ),
         board_stats=EMPTY_BOARD_STATS_DIFF,
     )
     assert isinstance(generate_project_output(project, verbose=False), str)
@@ -518,6 +523,12 @@ def _flow_net(name, *nodes, code="1"):
 
 
 def _lt1762_split_diff():
+    """The netlist diff of the regulator scenario; see `_lt1762_netlists`."""
+    old, new = _lt1762_netlists()
+    return diff_netlists(old, new, rename_map={"R42": "R14"})
+
+
+def _lt1762_netlists():
     """Netlist-level replica of the real regulator scenario: '+3.3V' splits into
     'GND' and 'Net-(U1-ADJ)' while R42 is renamed to R14."""
     old = Netlist(
@@ -554,7 +565,7 @@ def _lt1762_split_diff():
             ),
         )
     )
-    return diff_netlists(old, new, rename_map={"R42": "R14"})
+    return old, new
 
 
 def test_verbose_output_narrates_the_split_and_lists_each_pad_exactly_once():
@@ -656,12 +667,51 @@ def _summary_component(ref, uuid, value):
 
 
 def _lt1762_project_diff():
-    """Component value change + rename on top of the netlist split fixture."""
+    """Component value change + rename on top of the netlist split fixture.
+
+    R42 -> R14 keeps its UUID, because KiCad re-annotation preserves the symbol
+    instance. The split moves that pin from '+3.3V' onto 'Net-(U1-ADJ)', so this is
+    the rename-and-rewire case: it stays one rename and carries a `rewired` tag.
+    """
+    old_nets, new_nets = _lt1762_netlists()
     schematic = diff_components(
         (_summary_component("R4", "u-r4", "R_Big"), _summary_component("R42", "u-r42", "32k")),
-        (_summary_component("R4", "u-r4", "R_Small"), _summary_component("R14", "u-r14", "32k")),
+        (_summary_component("R4", "u-r4", "R_Small"), _summary_component("R14", "u-r42", "32k")),
+        ConnectivityIndex.from_netlist(old_nets),
+        ConnectivityIndex.from_netlist(new_nets),
     )
     return ProjectDiff(netlist=_lt1762_split_diff(), schematic=schematic)
+
+
+def test_renamed_component_section_flags_a_rewired_rename():
+    """The caveat rides on the same line as the claim, so it cannot be missed."""
+    from kigit.output_generator import generate_renamed_components_section
+    from kigit.schematics_diff import ComponentRename
+
+    renamed = (
+        ComponentRename(
+            old=_summary_component("R42", "u-r42", "32k"),
+            new=_summary_component("R14", "u-r42", "32k"),
+            impact_tags=("rewired",),
+        ),
+    )
+    out = _strip_ansi(generate_renamed_components_section(renamed))
+    assert "R42 -> R14 (32k)  [also rewired]" in out
+
+
+def test_renamed_component_section_omits_the_flag_for_a_pure_rename():
+    from kigit.output_generator import generate_renamed_components_section
+    from kigit.schematics_diff import ComponentRename
+
+    renamed = (
+        ComponentRename(
+            old=_summary_component("R42", "u-r42", "32k"),
+            new=_summary_component("R14", "u-r42", "32k"),
+        ),
+    )
+    out = _strip_ansi(generate_renamed_components_section(renamed))
+    assert "R42 -> R14 (32k)" in out
+    assert "rewired" not in out
 
 
 def test_summary_block_groups_counters_per_domain():
@@ -679,6 +729,9 @@ def test_impact_rollup_is_deduplicated_and_severity_ordered():
         "ground-net-involved",
         "connectivity-decreased",
         "node-removed",
+        # R42 -> R14 kept its UUID but moved onto the split net; the roll-up must
+        # surface that the rename was not a pure re-annotation.
+        "rewired",
         "value-change",
     )
 
@@ -687,7 +740,7 @@ def test_summary_block_ends_with_the_impact_rollup():
     out = _strip_ansi(generate_summary_block(_lt1762_project_diff()))
     assert out.splitlines()[-1] == (
         "! impact: critical-net-involved, ground-net-involved,"
-        " connectivity-decreased, node-removed, value-change"
+        " connectivity-decreased, node-removed, rewired, value-change"
     )
 
 
